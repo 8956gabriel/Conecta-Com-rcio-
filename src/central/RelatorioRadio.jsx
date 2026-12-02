@@ -106,7 +106,15 @@ async function lerPlanilha(arquivo) {
         if (m) data = `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
       }
       if (!data) continue;
-      if (mesAba) { const dia = Number(data.slice(8)); if (dia > diasNoMes(mesAba)) continue; data = `${mesAba}-${pad(dia)}`; }
+      if (mesAba) {
+        let dia = Number(data.slice(8));
+        const mesCel = Number(data.slice(5, 7)), mesNum = Number(mesAba.slice(5));
+        // Dia e mês digitados trocados: "01/08" virou 8 de janeiro no Excel.
+        // Se o "dia" da célula é o mês da aba, o dia de verdade é o "mês" da célula.
+        if (mesCel !== mesNum && dia === mesNum) dia = mesCel;
+        if (dia > diasNoMes(mesAba)) continue;
+        data = `${mesAba}-${pad(dia)}`;
+      }
       let hora = v(r, c.hora);
       if (typeof hora === "number") { const min = Math.round((hora % 1) * 1440); hora = `${pad(Math.floor(min / 60))}:${pad(min % 60)}`; }
       hora = limpaEspacos(hora);
