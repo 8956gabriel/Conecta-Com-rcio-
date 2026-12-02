@@ -59,3 +59,6 @@ create policy "admin gerencia radio_meses" on public.radio_meses
 
 grant select, insert, update, delete on public.radio_insercoes, public.radio_meses to authenticated;
 grant usage, select on sequence public.radio_insercoes_id_seq to authenticated;
+
+-- avisa a API do Supabase que há tabelas novas
+notify pgrst, 'reload schema';

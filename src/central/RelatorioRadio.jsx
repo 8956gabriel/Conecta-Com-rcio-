@@ -308,9 +308,11 @@ function Importar({ onFechar, onConcluir }) {
   const gravar = async () => {
     setErro("");
     const meses = porMes.map(([m]) => m).filter((m) => marcados[m]);
+    let atual = "";
     try {
       for (const m of meses) {
-        setGravando(nomeMes(m));
+        atual = nomeMes(m);
+        setGravando(atual);
         if (substituir && existentes[m]) {
           const { error } = await supabase.from("radio_insercoes").delete().gte("data", `${m}-01`).lte("data", `${m}-${pad(diasNoMes(m))}`);
           if (error) throw error;
@@ -329,7 +331,7 @@ function Importar({ onFechar, onConcluir }) {
         }
       }
       onConcluir(meses);
-    } catch (e) { setErro(`Parei em ${gravando}: ${e.message || e}`); }
+    } catch (e) { setErro(/schema cache|radio_/.test(e.message || "") ? "As tabelas da rádio ainda não existem no Supabase. Rode o arquivo supabase-radio-relatorio.sql no SQL Editor e recarregue a página." : `Parei em ${atual}: ${e.message || e}`); }
     setGravando("");
   };
 
@@ -405,7 +407,7 @@ export default function RelatorioRadio() {
       const novos = [...new Set(r.linhas.map((l) => l.conteudo).filter(Boolean))];
       setSugestoesConteudo((s) => [...new Set([...s, ...novos])]);
     } catch (e) {
-      setErro(/radio_/.test(e.message || "") ? "As tabelas da rádio ainda não existem. Rode o arquivo supabase-radio-relatorio.sql no SQL Editor do Supabase." : `Não consegui carregar: ${e.message || e}`);
+      setErro(/radio_|schema cache/.test(e.message || "") ? "As tabelas da rádio ainda não existem. Rode o arquivo supabase-radio-relatorio.sql no SQL Editor do Supabase." : `Não consegui carregar: ${e.message || e}`);
     }
     setCarregando(false);
   };
