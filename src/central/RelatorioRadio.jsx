@@ -397,16 +397,45 @@ function Importar({ onFechar, onConcluir }) {
   );
 }
 
+// Troca o mês e o ano de um texto: "SETEMBRO/2026" -> "OUTUBRO/2026",
+// "01 de Setembro a 30 de Setembro de 2026" -> "01 de Outubro a 31 de Outubro de 2026".
+function trocarMesAno(texto, de, para) {
+  if (!texto) return texto;
+  const [aDe, mDe] = de.split("-").map(Number), [aPara, mPara] = para.split("-").map(Number);
+  const nDe = MESES[mDe - 1], nPara = MESES[mPara - 1];
+  const semAc = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const alvo = new RegExp(`(${nDe}|${semAc(nDe)})`, "gi");
+  let t = texto.replace(alvo, (achado) => (achado === achado.toUpperCase() ? nPara.toUpperCase() : achado[0] === achado[0].toUpperCase() ? nPara : nPara.toLowerCase()));
+  // último dia do mês ("a 30 de Outubro" -> "a 31 de Outubro")
+  t = t.replace(new RegExp(`\\b${diasNoMes(de)}(\\s+de\\s+${nPara})`, "gi"), (_, resto) => `${diasNoMes(para)}${resto}`);
+  if (aDe !== aPara) t = t.replace(new RegExp(`\\b${aDe}\\b`, "g"), String(aPara));
+  return t;
+}
+
+function SeletorMes({ valor, onMudar }) {
+  return (
+  <div className="flex items-center gap-2">
+    <button type="button" onClick={() => onMudar(somaMes(valor, -1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronLeft size={16} /></button>
+    <input type="month" value={valor} onChange={(e) => e.target.value && onMudar(e.target.value)} className={campo} style={{ borderColor: LINHA }} />
+    <button type="button" onClick={() => onMudar(somaMes(valor, 1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronRight size={16} /></button>
+  </div>
+  );
+}
+
 // Copia as inserções de um mês para outro, dia a dia (dia 5 -> dia 5).
 // Se o mês de destino for mais longo, os dias que sobram repetem o último
 // dia da origem (ex.: fevereiro -> março preenche 29, 30 e 31 com o dia 28).
-function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
-  const [origem, setOrigem] = useState(() => somaMes(destino, -1));
+function DuplicarMes({ mesAberto, temLinhas, onFechar, onConcluir }) {
+  // Mês aberto com lançamentos: copia DELE para o próximo. Mês vazio: copia do anterior PARA ele.
+  const [origem, setOrigem] = useState(() => (temLinhas ? mesAberto : somaMes(mesAberto, -1)));
+  const [destino, setDestino] = useState(() => (temLinhas ? somaMes(mesAberto, 1) : mesAberto));
   const [linhasOrigem, setLinhasOrigem] = useState(null);
   const [cfgOrigem, setCfgOrigem] = useState(null);
+  const [qtdDestino, setQtdDestino] = useState(0);
   const [substituir, setSubstituir] = useState(true);
   const [completar, setCompletar] = useState(true);
   const [levarRodape, setLevarRodape] = useState(true);
+  const [trocarNasInsercoes, setTrocarNasInsercoes] = useState(false);
   const [gravando, setGravando] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -417,6 +446,12 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
       .catch((e) => vivo && setErro(e.message || String(e)));
     return () => { vivo = false; };
   }, [origem]);
+  useEffect(() => {
+    let vivo = true;
+    supabase.from("radio_insercoes").select("id", { count: "exact", head: true }).gte("data", `${destino}-01`).lte("data", `${destino}-${pad(diasNoMes(destino))}`)
+      .then(({ count }) => vivo && setQtdDestino(count || 0));
+    return () => { vivo = false; };
+  }, [destino]);
 
   const novas = useMemo(() => {
     if (!linhasOrigem?.length) return [];
@@ -427,16 +462,21 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
     const out = [];
     for (let d = 1; d <= nDest; d++) {
       const base = porDia[d] || (completar && d > ultimoDia && d > diasNoMes(origem) ? porDia[ultimoDia] : null);
-      (base || []).forEach(({ id, criado_em, atualizado_em, data, ...resto }) => out.push({ ...resto, data: `${destino}-${pad(d)}` })); // eslint-disable-line no-unused-vars
+      (base || []).forEach(({ id, criado_em, atualizado_em, data, ...resto }) => { // eslint-disable-line no-unused-vars
+        const l = { ...resto, data: `${destino}-${pad(d)}` };
+        if (trocarNasInsercoes) { l.insercao = trocarMesAno(l.insercao, origem, destino); l.conteudo = trocarMesAno(l.conteudo, origem, destino); }
+        out.push(l);
+      });
     }
     return out;
-  }, [linhasOrigem, destino, origem, completar]);
+  }, [linhasOrigem, destino, origem, completar, trocarNasInsercoes]);
   const spots = novas.reduce((s, l) => s + (l.spots || 0), 0);
+  const textosEditados = cfgOrigem ? TEXTOS_DO_MES.filter((k) => cfgOrigem[k]?.trim()) : [];
 
   const duplicar = async () => {
     setErro(""); setGravando(true);
     try {
-      if (substituir && temLancamentos) {
+      if (substituir && qtdDestino) {
         const { error } = await supabase.from("radio_insercoes").delete().gte("data", `${destino}-01`).lte("data", `${destino}-${pad(diasNoMes(destino))}`);
         if (error) throw error;
       }
@@ -446,13 +486,15 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
       }
       if (levarRodape && cfgOrigem) {
         const { mes: _m, atualizado_em, ...c } = cfgOrigem; // eslint-disable-line no-unused-vars
-        const { error } = await supabase.from("radio_meses").upsert({ ...semTextosDoMes(c), mes: destino });
+        const textos = Object.fromEntries(TEXTOS_DO_MES.map((k) => [k, k === "texto_valor" ? "" : trocarMesAno(c[k] || "", origem, destino)]));
+        const { error } = await supabase.from("radio_meses").upsert({ ...c, ...textos, mes: destino });
         if (error) throw error;
       }
-      onConcluir(novas.length);
+      onConcluir(novas.length, destino);
     } catch (e) { setErro(`Não consegui duplicar: ${e.message || e}`); }
     setGravando(false);
   };
+
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onFechar}>
@@ -461,18 +503,15 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
           <h3 className="font-display font-extrabold text-lg" style={{ color: INK }}>Duplicar mês</h3>
           <button onClick={onFechar} className="p-1.5 rounded-lg" style={{ color: MUTED }}><X size={18} /></button>
         </div>
-        <p className="font-body text-sm mb-4" style={{ color: MUTED }}>Copia as inserções de outro mês para <b style={{ color: INK }}>{nomeMes(destino)}</b>, dia a dia. Depois é só ajustar o que mudou.</p>
-        <label className="block"><Rotulo>Copiar de</Rotulo>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setOrigem((m) => somaMes(m, -1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronLeft size={16} /></button>
-            <input type="month" value={origem} onChange={(e) => e.target.value && setOrigem(e.target.value)} className={campo} style={{ borderColor: LINHA }} />
-            <button onClick={() => setOrigem((m) => somaMes(m, 1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronRight size={16} /></button>
-          </div>
-        </label>
+        <p className="font-body text-sm mb-4" style={{ color: MUTED }}>Copia as inserções dia a dia e já troca o mês e o ano no relatório. Depois é só ajustar o que mudou.</p>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label className="block"><Rotulo>De</Rotulo><SeletorMes valor={origem} onMudar={setOrigem} /></label>
+          <label className="block"><Rotulo>Para</Rotulo><SeletorMes valor={destino} onMudar={setDestino} /></label>
+        </div>
         <div className="rounded-xl px-3 py-2.5 mt-3 font-body text-sm" style={{ background: "#F5F9FD", color: INK }}>
-          {origem === destino ? "Escolha um mês diferente do atual." : linhasOrigem == null ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Lendo {nomeMes(origem)}…</span>
+          {origem === destino ? "Escolha meses diferentes em De e Para." : linhasOrigem == null ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Lendo {nomeMes(origem)}…</span>
             : linhasOrigem.length === 0 ? `${nomeMes(origem)} não tem inserções.`
-            : <><b>{linhasOrigem.length}</b> inserções em {nomeMes(origem)} → vão ser criadas <b>{novas.length}</b> em {nomeMes(destino)} ({spots} spots).</>}
+            : <><b>{nomeMes(origem)} → {nomeMes(destino)}</b>: {linhasOrigem.length} inserções viram <b>{novas.length}</b> ({spots} spots).</>}
         </div>
         <div className="space-y-2 mt-3 font-body text-sm" style={{ color: INK }}>
           {diasNoMes(destino) > diasNoMes(origem) && (
@@ -480,10 +519,12 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
               <span>Preencher os dias {Array.from({ length: diasNoMes(destino) - diasNoMes(origem) }, (_, i) => diasNoMes(origem) + i + 1).join(", ")} repetindo o último dia de {MESES[Number(origem.slice(5)) - 1].toLowerCase()}.</span></label>
           )}
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={levarRodape} onChange={(e) => setLevarRodape(e.target.checked)} />
-            <span>Copiar também o rodapé (valor do spot e assinaturas).</span></label>
-          {temLancamentos > 0 && (
+            <span>Copiar o rodapé (valor do spot e assinaturas){textosEditados.length > 0 && <> e os textos editados do relatório, trocando <b>{MESES[Number(origem.slice(5)) - 1]}{origem.slice(0, 4) !== destino.slice(0, 4) ? `/${origem.slice(0, 4)}` : ""}</b> por <b>{MESES[Number(destino.slice(5)) - 1]}{origem.slice(0, 4) !== destino.slice(0, 4) ? `/${destino.slice(0, 4)}` : ""}</b></>}.</span></label>
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={trocarNasInsercoes} onChange={(e) => setTrocarNasInsercoes(e.target.checked)} />
+            <span>Trocar o mês e o ano também dentro do texto das inserções <span style={{ color: MUTED }}>(cuidado: muda datas de eventos citados no texto)</span>.</span></label>
+          {qtdDestino > 0 && (
             <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={substituir} onChange={(e) => setSubstituir(e.target.checked)} />
-              <span>{nomeMes(destino)} já tem {temLancamentos} inserções: <b>apagar e ficar só com as copiadas</b>. Desmarcado, as copiadas são somadas às que já existem.</span></label>
+              <span>{nomeMes(destino)} já tem {qtdDestino} inserções: <b>apagar e ficar só com as copiadas</b>. Desmarcado, as copiadas são somadas.</span></label>
           )}
         </div>
         {erro && <p className="font-body text-sm rounded-xl px-4 py-3 mt-3" style={{ background: "#FBEAE5", color: "#8A2E1C" }}>{erro}</p>}
@@ -616,7 +657,7 @@ export default function RelatorioRadio() {
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <Botao onClick={() => setDuplicando(true)} disabled={!supabaseConfigurado}><CopyPlus size={13} /> Duplicar mês</Botao>
+          <Botao onClick={() => setDuplicando(true)} disabled={!supabaseConfigurado}><CopyPlus size={13} /> {linhas.length ? `Duplicar para ${MESES[Number(somaMes(mes, 1).slice(5)) - 1]}` : "Duplicar mês"}</Botao>
           <Botao onClick={() => setImportando(true)} disabled={!supabaseConfigurado}><Upload size={13} /> Importar planilha</Botao>
           <Botao onClick={() => baixar("pdf")} disabled={!!baixando}>{baixando === "pdf" ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} PDF</Botao>
           <Botao onClick={() => baixar("excel")} disabled={!!baixando}>{baixando === "excel" ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />} Excel</Botao>
@@ -778,7 +819,7 @@ export default function RelatorioRadio() {
       </div>
 
       {editando && <FormInsercao inicial={editando} mes={mes} sugestoesConteudo={sugestoesConteudo} onSalvar={salvar} onFechar={() => setEditando(null)} />}
-      {duplicando && <DuplicarMes destino={mes} temLancamentos={linhas.length} onFechar={() => setDuplicando(false)} onConcluir={(n) => { setDuplicando(false); setAviso(`${n} inserções copiadas para ${nomeMes(mes)}.`); carregar(); }} />}
+      {duplicando && <DuplicarMes mesAberto={mes} temLinhas={linhas.length > 0} onFechar={() => setDuplicando(false)} onConcluir={(n, dest) => { setDuplicando(false); setAviso(`${n} inserções copiadas para ${nomeMes(dest)}.`); if (dest === mes) carregar(); else setMes(dest); }} />}
       {importando && <Importar onFechar={() => setImportando(false)} onConcluir={(meses) => { setImportando(false); setAviso(`Planilha importada: ${meses.length} ${meses.length === 1 ? "mês" : "meses"}.`); if (meses.includes(mes)) carregar(); else if (meses.length) setMes(meses[meses.length - 1]); }} />}
     </div>
   );
