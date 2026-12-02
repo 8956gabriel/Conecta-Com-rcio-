@@ -14,6 +14,7 @@ import {
   DatabaseBackup, Fingerprint, ScrollText,
   Globe, MousePointerClick,
   LogIn,
+  Radio,
 } from "lucide-react";
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, Legend, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -29,6 +30,7 @@ import Auditoria from "./central/Auditoria.jsx";
 import Relatorios from "./central/Relatorios.jsx";
 import Retrospectiva from "./central/Retrospectiva.jsx";
 import VisitasCliques from "./central/VisitasCliques.jsx";
+import RelatorioRadio from "./central/RelatorioRadio.jsx";
 import PortalEntrada from "./shared/PortalEntrada.jsx";
 import AdminShell from "./shared/AdminShell.jsx";
 import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio, definirAlvoAtual } from "./shared/rastreio.js";
@@ -2010,7 +2012,7 @@ const GRUPOS_MENU_ADMIN_BASE = [
   { titulo: "Início", ids: ["avisos", "dashboard", "visitas", "retrospectiva", "desenvolvimento", "relatorios", "acessos"] },
   { titulo: "Comércio", ids: ["empresas", "categorias", "criterios", "prestadores", "agenda", "produtos", "promocoes", "combos", "cupons", "fidelidade", "avaliacoes"] },
   { titulo: "Comunidade", ids: ["turismo", "mural", "classificados", "ouvidoria", "utilidade", "enquetes", "depoimentos", "faq"] },
-  { titulo: "Conteúdo e divulgação", ids: ["noticias", "vagas", "banners", "notificacoes", "feira", "calendario", "credenciais", "cursos", "licitacoes"] },
+  { titulo: "Conteúdo e divulgação", ids: ["noticias", "radio", "vagas", "banners", "notificacoes", "feira", "calendario", "credenciais", "cursos", "licitacoes"] },
   { titulo: "Sala e Fomento", ids: ["cadastro-unico", "servicos", "sala-empreendedor", "fomento-parana"] },
   { titulo: "Administração", ids: ["modulos", "permissoes", "usuarios", "todos-usuarios", "identidade", "auditoria", "backup"] },
 ];
@@ -5478,6 +5480,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
     { id: "auditoria", label: "Auditoria", icon: ScrollText },
     { id: "retrospectiva", label: "Retrospectiva", icon: Sparkles },
     { id: "relatorios", label: "Relatórios por tema", icon: FileText },
+    { id: "radio", label: "Relatório da Rádio", icon: Radio },
     { id: "visitas", label: "Visitas e cliques", icon: MousePointerClick },
     { id: "backup", label: "Backup dos dados", icon: DatabaseBackup },
     { id: "acessos", label: "Relatório de acessos", icon: TrendingUp },
@@ -9249,6 +9252,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
 
         {tab === "retrospectiva" && <Retrospectiva />}
         {tab === "relatorios" && <Relatorios />}
+        {tab === "radio" && <RelatorioRadio />}
 
         {tab === "visitas" && <VisitasCliques />}
 
