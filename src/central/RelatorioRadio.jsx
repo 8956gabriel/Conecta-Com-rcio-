@@ -9,7 +9,7 @@
 // Tabelas: radio_insercoes e radio_meses (supabase-radio-relatorio.sql)
 // =============================================================================
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Radio, Plus, Pencil, Trash2, Copy, Upload, FileText, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight, Save, X, Search } from "lucide-react";
+import { Radio, Plus, Pencil, Trash2, Copy, CopyPlus, Upload, FileText, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight, Save, X, Search } from "lucide-react";
 import { supabase, supabaseConfigurado } from "../supabaseClient";
 
 const AZUL = "var(--cor-principal, #165D99)";
@@ -381,6 +381,107 @@ function Importar({ onFechar, onConcluir }) {
   );
 }
 
+// Copia as inserções de um mês para outro, dia a dia (dia 5 -> dia 5).
+// Se o mês de destino for mais longo, os dias que sobram repetem o último
+// dia da origem (ex.: fevereiro -> março preenche 29, 30 e 31 com o dia 28).
+function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
+  const [origem, setOrigem] = useState(() => somaMes(destino, -1));
+  const [linhasOrigem, setLinhasOrigem] = useState(null);
+  const [cfgOrigem, setCfgOrigem] = useState(null);
+  const [substituir, setSubstituir] = useState(true);
+  const [completar, setCompletar] = useState(true);
+  const [levarRodape, setLevarRodape] = useState(true);
+  const [gravando, setGravando] = useState(false);
+  const [erro, setErro] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    setLinhasOrigem(null); setErro("");
+    buscarMes(origem).then((r) => { if (vivo) { setLinhasOrigem(r.linhas); setCfgOrigem(r.config); } })
+      .catch((e) => vivo && setErro(e.message || String(e)));
+    return () => { vivo = false; };
+  }, [origem]);
+
+  const novas = useMemo(() => {
+    if (!linhasOrigem?.length) return [];
+    const nDest = diasNoMes(destino);
+    const porDia = {};
+    linhasOrigem.forEach((l) => { const d = Number(l.data.slice(8)); (porDia[d] ||= []).push(l); });
+    const ultimoDia = Math.max(...Object.keys(porDia).map(Number));
+    const out = [];
+    for (let d = 1; d <= nDest; d++) {
+      const base = porDia[d] || (completar && d > ultimoDia && d > diasNoMes(origem) ? porDia[ultimoDia] : null);
+      (base || []).forEach(({ id, criado_em, atualizado_em, data, ...resto }) => out.push({ ...resto, data: `${destino}-${pad(d)}` })); // eslint-disable-line no-unused-vars
+    }
+    return out;
+  }, [linhasOrigem, destino, origem, completar]);
+  const spots = novas.reduce((s, l) => s + (l.spots || 0), 0);
+
+  const duplicar = async () => {
+    setErro(""); setGravando(true);
+    try {
+      if (substituir && temLancamentos) {
+        const { error } = await supabase.from("radio_insercoes").delete().gte("data", `${destino}-01`).lte("data", `${destino}-${pad(diasNoMes(destino))}`);
+        if (error) throw error;
+      }
+      for (let i = 0; i < novas.length; i += 500) {
+        const { error } = await supabase.from("radio_insercoes").insert(novas.slice(i, i + 500));
+        if (error) throw error;
+      }
+      if (levarRodape && cfgOrigem) {
+        const { mes: _m, atualizado_em, ...c } = cfgOrigem; // eslint-disable-line no-unused-vars
+        const { error } = await supabase.from("radio_meses").upsert({ ...c, mes: destino });
+        if (error) throw error;
+      }
+      onConcluir(novas.length);
+    } catch (e) { setErro(`Não consegui duplicar: ${e.message || e}`); }
+    setGravando(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onFechar}>
+      <div onClick={(e) => e.stopPropagation()} className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl p-5 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="font-display font-extrabold text-lg" style={{ color: INK }}>Duplicar mês</h3>
+          <button onClick={onFechar} className="p-1.5 rounded-lg" style={{ color: MUTED }}><X size={18} /></button>
+        </div>
+        <p className="font-body text-sm mb-4" style={{ color: MUTED }}>Copia as inserções de outro mês para <b style={{ color: INK }}>{nomeMes(destino)}</b>, dia a dia. Depois é só ajustar o que mudou.</p>
+        <label className="block"><Rotulo>Copiar de</Rotulo>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setOrigem((m) => somaMes(m, -1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronLeft size={16} /></button>
+            <input type="month" value={origem} onChange={(e) => e.target.value && setOrigem(e.target.value)} className={campo} style={{ borderColor: LINHA }} />
+            <button onClick={() => setOrigem((m) => somaMes(m, 1))} className="p-2 rounded-lg border bg-white" style={{ borderColor: LINHA, color: INK }}><ChevronRight size={16} /></button>
+          </div>
+        </label>
+        <div className="rounded-xl px-3 py-2.5 mt-3 font-body text-sm" style={{ background: "#F5F9FD", color: INK }}>
+          {origem === destino ? "Escolha um mês diferente do atual." : linhasOrigem == null ? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Lendo {nomeMes(origem)}…</span>
+            : linhasOrigem.length === 0 ? `${nomeMes(origem)} não tem inserções.`
+            : <><b>{linhasOrigem.length}</b> inserções em {nomeMes(origem)} → vão ser criadas <b>{novas.length}</b> em {nomeMes(destino)} ({spots} spots).</>}
+        </div>
+        <div className="space-y-2 mt-3 font-body text-sm" style={{ color: INK }}>
+          {diasNoMes(destino) > diasNoMes(origem) && (
+            <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={completar} onChange={(e) => setCompletar(e.target.checked)} />
+              <span>Preencher os dias {Array.from({ length: diasNoMes(destino) - diasNoMes(origem) }, (_, i) => diasNoMes(origem) + i + 1).join(", ")} repetindo o último dia de {MESES[Number(origem.slice(5)) - 1].toLowerCase()}.</span></label>
+          )}
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={levarRodape} onChange={(e) => setLevarRodape(e.target.checked)} />
+            <span>Copiar também o rodapé (valor do spot e assinaturas).</span></label>
+          {temLancamentos > 0 && (
+            <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={substituir} onChange={(e) => setSubstituir(e.target.checked)} />
+              <span>{nomeMes(destino)} já tem {temLancamentos} inserções: <b>apagar e ficar só com as copiadas</b>. Desmarcado, as copiadas são somadas às que já existem.</span></label>
+          )}
+        </div>
+        {erro && <p className="font-body text-sm rounded-xl px-4 py-3 mt-3" style={{ background: "#FBEAE5", color: "#8A2E1C" }}>{erro}</p>}
+        <div className="flex justify-end gap-2 mt-4">
+          <Botao onClick={onFechar}>Cancelar</Botao>
+          <Botao primario disabled={gravando || origem === destino || !novas.length} onClick={duplicar}>
+            {gravando ? <Loader2 size={13} className="animate-spin" /> : <CopyPlus size={13} />} Duplicar para {nomeMes(destino)}
+          </Botao>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function RelatorioRadio() {
   const [mes, setMes] = useState(mesAtual);
   const [linhas, setLinhas] = useState([]);
@@ -391,6 +492,7 @@ export default function RelatorioRadio() {
   const [aviso, setAviso] = useState("");
   const [editando, setEditando] = useState(null);
   const [importando, setImportando] = useState(false);
+  const [duplicando, setDuplicando] = useState(false);
   const [baixando, setBaixando] = useState("");
   const [busca, setBusca] = useState("");
   const [filtroSol, setFiltroSol] = useState("");
@@ -498,6 +600,7 @@ export default function RelatorioRadio() {
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
+          <Botao onClick={() => setDuplicando(true)} disabled={!supabaseConfigurado}><CopyPlus size={13} /> Duplicar mês</Botao>
           <Botao onClick={() => setImportando(true)} disabled={!supabaseConfigurado}><Upload size={13} /> Importar planilha</Botao>
           <Botao onClick={() => baixar("pdf")} disabled={!!baixando}>{baixando === "pdf" ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />} PDF</Botao>
           <Botao onClick={() => baixar("excel")} disabled={!!baixando}>{baixando === "excel" ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />} Excel</Botao>
@@ -597,7 +700,8 @@ export default function RelatorioRadio() {
             <Radio size={28} className="mx-auto" style={{ color: "#B8C7D6" }} />
             <p className="font-body text-sm mt-2" style={{ color: MUTED }}>Nenhuma inserção em {nomeMes(mes)}.</p>
             <div className="flex justify-center gap-2 mt-3">
-              <Botao primario onClick={() => nova()} disabled={!supabaseConfigurado}><Plus size={13} /> Lançar inserção</Botao>
+              <Botao primario onClick={() => setDuplicando(true)} disabled={!supabaseConfigurado}><CopyPlus size={13} /> Duplicar do mês anterior</Botao>
+              <Botao onClick={() => nova()} disabled={!supabaseConfigurado}><Plus size={13} /> Lançar inserção</Botao>
               <Botao onClick={() => setImportando(true)} disabled={!supabaseConfigurado}><Upload size={13} /> Importar planilha</Botao>
             </div>
           </div>
@@ -632,6 +736,7 @@ export default function RelatorioRadio() {
       </div>
 
       {editando && <FormInsercao inicial={editando} mes={mes} sugestoesConteudo={sugestoesConteudo} onSalvar={salvar} onFechar={() => setEditando(null)} />}
+      {duplicando && <DuplicarMes destino={mes} temLancamentos={linhas.length} onFechar={() => setDuplicando(false)} onConcluir={(n) => { setDuplicando(false); setAviso(`${n} inserções copiadas para ${nomeMes(mes)}.`); carregar(); }} />}
       {importando && <Importar onFechar={() => setImportando(false)} onConcluir={(meses) => { setImportando(false); setAviso(`Planilha importada: ${meses.length} ${meses.length === 1 ? "mês" : "meses"}.`); if (meses.includes(mes)) carregar(); else if (meses.length) setMes(meses[meses.length - 1]); }} />}
     </div>
   );
