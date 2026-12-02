@@ -17,7 +17,14 @@ const INK = "#0E2233", MUTED = "#5C7186", LINHA = "#DCE7F2";
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const PRESTADOR_PADRAO = "Rádio FM Ivatuba - Jota Gonçalves";
 const SOLICITANTES = ["Sec. De Saúde", "Sec. Amb.", "Sec. De Educação", "Sec. Indústria Com.", "Assist. Soc.", "Gab.", "Administração"];
-const CONFIG_PADRAO = { valor_spot: 9.45, assinatura1_nome: "", assinatura1_cargo: "Chefe de Gabinete", assinatura2_nome: "Gonçalo Romão", assinatura2_cargo: "Proponente", observacao: "" };
+const CONFIG_PADRAO = { valor_spot: 9.45, assinatura1_nome: "", assinatura1_cargo: "Chefe de Gabinete", assinatura2_nome: "Gonçalo Romão", assinatura2_cargo: "Proponente", observacao: "", titulo: "", texto_periodo: "", texto_valor: "" };
+// Textos que dependem do mês: não são levados ao copiar o rodapé de outro mês
+const TEXTOS_DO_MES = ["titulo", "texto_periodo", "texto_valor"];
+const semTextosDoMes = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => !TEXTOS_DO_MES.includes(k)));
+// Texto final: o digitado no rodapé ou, se vazio, o automático
+const txtTitulo = (mes, c) => c.titulo?.trim() || tituloRelatorio(mes);
+const txtPeriodo = (mes, c) => c.texto_periodo?.trim() || textoPeriodo(mes);
+const txtValor = (spots, c) => c.texto_valor?.trim() || textoValor(spots, c.valor_spot);
 
 // ---------- utilitários ------------------------------------------------------
 const pad = (n) => String(n).padStart(2, "0");
@@ -125,14 +132,14 @@ async function baixarExcel(mes, linhas, config) {
   const XLSX = await import("xlsx");
   const total = linhas.reduce((s, l) => s + (l.spots || 0), 0);
   const aoa = [
-    [tituloRelatorio(mes)],
+    [txtTitulo(mes, config)],
     ["DATA", "HORÁRIO", "PRESTADOR DE SERVIÇOS", "CONTEÚDO", "INSERÇÃO", "SOLICITANTE"],
     ...linhas.map((l) => [dataBR(l.data), l.horarios, l.prestador, l.conteudo, l.insercao, l.solicitante]),
     [], [],
-    [textoValor(total, config.valor_spot)],
+    [txtValor(total, config)],
     [],
     ["_________________________________________________"],
-    [textoPeriodo(mes)],
+    [txtPeriodo(mes, config)],
     ...(config.assinatura1_nome ? [[config.assinatura1_nome]] : []),
     [config.assinatura1_cargo],
     [], [],
@@ -157,9 +164,10 @@ async function baixarPDF(mes, linhas, config) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   doc.setFont("helvetica", "bold"); doc.setFontSize(11.5); doc.setTextColor(20);
-  doc.text(doc.splitTextToSize(pdfTxt(tituloRelatorio(mes)), W - 24), W / 2, 14, { align: "center" });
+  const tit = doc.splitTextToSize(pdfTxt(txtTitulo(mes, config)), W - 24);
+  doc.text(tit, W / 2, 14, { align: "center" });
   autoTable(doc, {
-    startY: 24,
+    startY: 14 + tit.length * 5.2 + 3,
     head: [["DATA", "HORÁRIO", "PRESTADOR DE SERVIÇOS", "CONTEÚDO", "INSERÇÃO", "SOLICITANTE"]],
     body: linhas.map((l) => [dataBR(l.data), l.horarios, l.prestador, l.conteudo, l.insercao, l.solicitante].map(pdfTxt)),
     styles: { fontSize: 7.5, cellPadding: 1.6, valign: "middle", lineColor: [190, 200, 212], lineWidth: 0.15 },
@@ -171,10 +179,10 @@ async function baixarPDF(mes, linhas, config) {
   let y = doc.lastAutoTable.finalY + 10;
   if (y > H - 62) { doc.addPage(); y = 20; }
   doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(20);
-  doc.text(pdfTxt(textoValor(total, config.valor_spot)), 12, y);
+  doc.text(doc.splitTextToSize(pdfTxt(txtValor(total, config)), W - 24), 12, y);
   y += 7;
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
-  doc.text(pdfTxt(textoPeriodo(mes)), 12, y);
+  doc.text(doc.splitTextToSize(pdfTxt(txtPeriodo(mes, config)), W - 24), 12, y);
   if (config.observacao) { y += 5; doc.text(doc.splitTextToSize(pdfTxt(config.observacao), W - 24), 12, y); }
   y += 22;
   const assinatura = (x, nome, cargo) => {
@@ -430,7 +438,7 @@ function DuplicarMes({ destino, temLancamentos, onFechar, onConcluir }) {
       }
       if (levarRodape && cfgOrigem) {
         const { mes: _m, atualizado_em, ...c } = cfgOrigem; // eslint-disable-line no-unused-vars
-        const { error } = await supabase.from("radio_meses").upsert({ ...c, mes: destino });
+        const { error } = await supabase.from("radio_meses").upsert({ ...semTextosDoMes(c), mes: destino });
         if (error) throw error;
       }
       onConcluir(novas.length);
@@ -576,7 +584,7 @@ export default function RelatorioRadio() {
     const { data } = await supabase.from("radio_meses").select("*").lt("mes", mes).order("mes", { ascending: false }).limit(1).maybeSingle();
     if (!data) { setAviso("Nenhum mês anterior com rodapé salvo."); return; }
     const { mes: _m, atualizado_em, ...c } = data; // eslint-disable-line no-unused-vars
-    setConfig((x) => ({ ...x, ...c }));
+    setConfig((x) => ({ ...x, ...semTextosDoMes(c) }));
   };
 
   const baixar = async (formato) => {
@@ -677,8 +685,34 @@ export default function RelatorioRadio() {
             <label><Rotulo>Assinatura 2 – cargo</Rotulo><input value={config.assinatura2_cargo} onChange={setC("assinatura2_cargo")} className={campo} style={{ borderColor: LINHA }} /></label>
             <label className="sm:col-span-3"><Rotulo>Observação (opcional)</Rotulo><input value={config.observacao} onChange={setC("observacao")} className={campo} style={{ borderColor: LINHA }} /></label>
           </div>
+
+          <div className="mt-4 pt-4 border-t" style={{ borderColor: LINHA }}>
+            <p className="font-display font-bold text-sm" style={{ color: INK }}>Textos do relatório</p>
+            <p className="font-body text-xs mt-0.5 mb-3" style={{ color: MUTED }}>Edite como quiser (nomes, mês, ano…). Deixe em branco para o sistema montar sozinho; o texto automático aparece em cinza dentro do campo.</p>
+            <div className="space-y-3">
+              {[
+                ["titulo", "Título (topo do relatório)", tituloRelatorio(mes), 2],
+                ["texto_valor", "Linha do valor", textoValor(totalSpots, config.valor_spot), 1],
+                ["texto_periodo", "Linha do período", textoPeriodo(mes), 1],
+              ].map(([k, r, auto, rows]) => (
+                <label key={k} className="block">
+                  <span className="flex items-center justify-between gap-2">
+                    <Rotulo>{r}</Rotulo>
+                    {config[k] ? (
+                      <button type="button" onClick={() => setConfig((x) => ({ ...x, [k]: "" }))} className="font-body text-[11px] font-bold mb-1" style={{ color: AZUL }}>Voltar ao automático</button>
+                    ) : (
+                      <button type="button" onClick={() => setConfig((x) => ({ ...x, [k]: auto }))} className="font-body text-[11px] font-bold mb-1" style={{ color: AZUL }}>Editar a partir do automático</button>
+                    )}
+                  </span>
+                  <textarea rows={rows} value={config[k] || ""} onChange={setC(k)} placeholder={auto} className={campo} style={{ borderColor: LINHA }} />
+                  {k === "texto_valor" && config[k] && <span className="block font-body text-[11px] mt-1" style={{ color: "#8A5A00" }}>Texto fixo: não acompanha mais o total de spots. O automático hoje seria “{auto}”.</span>}
+                </label>
+              ))}
+            </div>
+          </div>
+
           <p className="font-body text-xs mt-3 rounded-lg px-3 py-2" style={{ background: "#F5F9FD", color: INK }}>
-            <b>{textoValor(totalSpots, config.valor_spot)}</b> · {textoPeriodo(mes)}
+            <b>{txtValor(totalSpots, config)}</b> · {txtPeriodo(mes, config)}
           </p>
         </div>
       </div>

@@ -60,5 +60,11 @@ create policy "admin gerencia radio_meses" on public.radio_meses
 grant select, insert, update, delete on public.radio_insercoes, public.radio_meses to authenticated;
 grant usage, select on sequence public.radio_insercoes_id_seq to authenticated;
 
+-- Textos do relatório editáveis por mês (vazio = automático)
+alter table public.radio_meses
+  add column if not exists titulo text not null default '',
+  add column if not exists texto_periodo text not null default '',
+  add column if not exists texto_valor text not null default '';
+
 -- avisa a API do Supabase que há tabelas novas
 notify pgrst, 'reload schema';
