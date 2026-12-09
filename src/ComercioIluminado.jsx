@@ -1,0 +1,339 @@
+// =============================================================================
+// COMÉRCIO ILUMINADO — inscrição dos comerciantes (link público #/iluminado)
+// e a área de aprovação no Painel Admin → Enquetes.
+// Banco: supabase-comercio-iluminado.sql (função inscrever_iluminado).
+// A votação em si continua em #/votacao (PaginaVotacao, no App.jsx).
+// =============================================================================
+import React, { useEffect, useState } from "react";
+import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video } from "lucide-react";
+import { supabase, supabaseConfigurado } from "./supabaseClient";
+
+const NAVY = "#0B1E4A";
+const NAVY2 = "#13306E";
+const OURO = "#E3C27A";
+const CREME = "#FBF3E0";
+const DATA_RESULTADO = "23/12/2026";
+const MAX_FOTOS = 5;
+
+function useFonteCursiva() {
+  useEffect(() => {
+    if (document.getElementById("fonte-great-vibes")) return;
+    const l = document.createElement("link");
+    l.id = "fonte-great-vibes";
+    l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap";
+    document.head.appendChild(l);
+  }, []);
+}
+
+const tituloCursivo = { fontFamily: "'Great Vibes', cursive", color: CREME, textShadow: `0 0 18px rgba(251,243,224,.55), 0 0 40px rgba(227,194,122,.35)` };
+
+function nomeArquivo(nome) {
+  return (nome || "arquivo").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9.]/g, "_").slice(-60);
+}
+
+async function enviarArquivo(arquivo) {
+  const caminho = `iluminado/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nomeArquivo(arquivo.name)}`;
+  const { error } = await supabase.storage.from("uploads").upload(caminho, arquivo, { contentType: arquivo.type });
+  if (error) throw new Error(/row-level|policy|Unauthorized/i.test(error.message) ? "O envio de fotos ainda não foi liberado. Avise a organização (falta rodar supabase-comercio-iluminado.sql)." : `Não consegui enviar ${arquivo.name}: ${error.message}`);
+  return supabase.storage.from("uploads").getPublicUrl(caminho).data.publicUrl;
+}
+
+const campo = "w-full font-body text-sm rounded-xl px-3.5 py-3 outline-none border bg-white/95 text-[#243447] placeholder:text-[#8896A6]";
+
+// -----------------------------------------------------------------------------
+// Página pública de inscrição
+// -----------------------------------------------------------------------------
+export function PaginaInscricaoIluminado() {
+  useFonteCursiva();
+  const [dados, setDados] = useState({ nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "" });
+  const [fotos, setFotos] = useState([]);
+  const [video, setVideo] = useState(null);
+  const [aceite, setAceite] = useState(false);
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [etapa, setEtapa] = useState("");
+  const [enviado, setEnviado] = useState(null);
+
+  useEffect(() => {
+    document.title = "Inscrição · Comércio Iluminado";
+    return () => { document.title = "Conecta Comércio · Ivatuba - PR"; };
+  }, []);
+
+  const mudar = (k) => (e) => setDados((v) => ({ ...v, [k]: e.target.value }));
+
+  const escolherFotos = (e) => {
+    const lista = Array.from(e.target.files || []);
+    e.target.value = "";
+    const grandes = lista.filter((f) => f.size > 15 * 1024 * 1024);
+    if (grandes.length) setErro("Alguma foto passou de 15 MB — escolha outra.");
+    const validas = lista.filter((f) => f.size <= 15 * 1024 * 1024);
+    setFotos((atual) => [...atual, ...validas.map((arquivo) => ({ arquivo, url: URL.createObjectURL(arquivo) }))].slice(0, MAX_FOTOS));
+  };
+
+  const escolherVideo = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 50 * 1024 * 1024) { setErro("Vídeo muito grande (máx. 50 MB). Grave mais curto."); return; }
+    setVideo({ arquivo: f, url: URL.createObjectURL(f) });
+  };
+
+  const enviar = async (e) => {
+    e.preventDefault();
+    setErro("");
+    if (dados.nome_comercio.trim().length < 2) return setErro("Informe o nome do comércio.");
+    if (dados.responsavel.trim().length < 2) return setErro("Informe o nome do responsável.");
+    if (dados.whatsapp.replace(/\D/g, "").length < 10) return setErro("Informe o WhatsApp com DDD.");
+    if (!fotos.length) return setErro("Envie pelo menos 1 foto da vitrine/fachada decorada.");
+    if (!aceite) return setErro("Marque a autorização de divulgação para concluir.");
+
+    if (!supabaseConfigurado) { setEnviado({ ok: true }); return; }
+    setEnviando(true);
+    try {
+      const urls = [];
+      for (let i = 0; i < fotos.length; i++) {
+        setEtapa(`Enviando foto ${i + 1} de ${fotos.length}...`);
+        urls.push(await enviarArquivo(fotos[i].arquivo));
+      }
+      let videoUrl = null;
+      if (video) { setEtapa("Enviando vídeo..."); videoUrl = await enviarArquivo(video.arquivo); }
+      setEtapa("Finalizando inscrição...");
+      const { data, error } = await supabase.rpc("inscrever_iluminado", {
+        p_nome_comercio: dados.nome_comercio, p_responsavel: dados.responsavel, p_whatsapp: dados.whatsapp,
+        p_endereco: dados.endereco, p_instagram: dados.instagram, p_titulo: dados.titulo,
+        p_legenda: dados.legenda, p_promocao: dados.promocao, p_fotos: urls, p_video_url: videoUrl,
+      });
+      if (error) throw new Error(/function|schema cache/i.test(error.message) ? "As inscrições ainda não foram liberadas no sistema. Avise a organização." : error.message);
+      if (!data?.ok) throw new Error(data?.erro || "Não consegui concluir a inscrição.");
+      setEnviado(data);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setErro(err.message || "Erro ao enviar a inscrição.");
+    } finally {
+      setEnviando(false);
+      setEtapa("");
+    }
+  };
+
+  return (
+    <div className="min-h-screen relative overflow-hidden" style={{ background: `radial-gradient(ellipse at top, ${NAVY2} 0%, ${NAVY} 55%, #081536 100%)` }}>
+      <div aria-hidden className="absolute inset-0 pointer-events-none opacity-60" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "46px 46px" }} />
+      <div className="relative max-w-xl mx-auto px-4 pt-10 pb-16">
+        <header className="text-center">
+          <p className="font-body text-[11px] font-bold uppercase tracking-[.25em]" style={{ color: OURO }}>Natal 2026 · Ivatuba</p>
+          <h1 className="text-6xl md:text-7xl leading-[1.05] mt-2" style={tituloCursivo}>Comércio<br />Iluminado</h1>
+          <p className="font-body font-extrabold uppercase text-sm md:text-base mt-5 tracking-wide" style={{ color: CREME }}>A magia do Natal vai tomar conta do comércio de Ivatuba!</p>
+          <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>
+            Se você é lojista, capriche na decoração da sua vitrine e inscreva o seu comércio. A população vai votar nas decorações mais criativas da cidade.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 mt-5">
+            <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><Trophy size={13} /> Prêmio + Troféu</span>
+            <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><CalendarDays size={13} /> Resultado dia {DATA_RESULTADO}</span>
+          </div>
+        </header>
+
+        {enviado ? (
+          <div className="mt-8 rounded-3xl p-6 text-center border" style={{ background: "rgba(255,255,255,.06)", borderColor: OURO }}>
+            <CheckCircle2 size={44} className="mx-auto" style={{ color: OURO }} />
+            <h2 className="font-display font-extrabold text-xl mt-3" style={{ color: CREME }}>{enviado.atualizada ? "Inscrição atualizada!" : "Inscrição enviada!"}</h2>
+            <p className="font-body text-sm mt-2" style={{ color: "rgba(251,243,224,.85)" }}>
+              Recebemos a inscrição de <strong>{dados.nome_comercio}</strong>. Depois da conferência, o seu comércio entra na votação aberta à população. Fique de olho no WhatsApp informado.
+            </p>
+            <a href="#/votacao" className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver a votação</a>
+          </div>
+        ) : (
+          <form onSubmit={enviar} className="mt-8 rounded-3xl p-5 md:p-6 border flex flex-col gap-3" style={{ background: "rgba(255,255,255,.06)", borderColor: "rgba(227,194,122,.55)", backdropFilter: "blur(6px)" }}>
+            <h2 className="font-display font-extrabold text-lg flex items-center gap-2" style={{ color: CREME }}><Sparkles size={18} style={{ color: OURO }} /> Ficha de inscrição</h2>
+
+            <input value={dados.nome_comercio} onChange={mudar("nome_comercio")} placeholder="Nome do comércio *" className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.responsavel} onChange={mudar("responsavel")} placeholder="Nome do responsável *" className={campo} style={{ borderColor: "transparent" }} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input value={dados.whatsapp} onChange={mudar("whatsapp")} inputMode="tel" placeholder="WhatsApp com DDD *" className={campo} style={{ borderColor: "transparent" }} />
+              <input value={dados.instagram} onChange={mudar("instagram")} placeholder="Instagram (opcional)" className={campo} style={{ borderColor: "transparent" }} />
+            </div>
+            <input value={dados.endereco} onChange={mudar("endereco")} placeholder="Endereço do comércio" className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.titulo} onChange={mudar("titulo")} placeholder='Nome da decoração (ex.: "Natal Encantado")' className={campo} style={{ borderColor: "transparent" }} />
+            <textarea value={dados.legenda} onChange={mudar("legenda")} rows={3} placeholder="Conte a história da decoração: quem montou, o que significa..." className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.promocao} onChange={mudar("promocao")} placeholder="🎁 Promoção de Natal para quem votar (opcional)" className={campo} style={{ borderColor: "transparent" }} />
+
+            <div className="mt-1">
+              <p className="font-body text-sm font-bold" style={{ color: CREME }}>Fotos da vitrine/fachada decorada * <span className="font-normal text-xs" style={{ color: "rgba(251,243,224,.7)" }}>(até {MAX_FOTOS})</span></p>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mt-2">
+                {fotos.map((f, i) => (
+                  <div key={f.url} className="relative aspect-square rounded-xl overflow-hidden border" style={{ borderColor: OURO }}>
+                    <img src={f.url} alt="" className="w-full h-full object-cover" />
+                    <button type="button" onClick={() => setFotos((a) => a.filter((_, j) => j !== i))} className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center" style={{ background: "rgba(0,0,0,.6)", color: "#fff" }} aria-label="Remover foto"><Trash2 size={12} /></button>
+                    {i === 0 && <span className="absolute bottom-1 left-1 font-body text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ background: OURO, color: NAVY }}>capa</span>}
+                  </div>
+                ))}
+                {fotos.length < MAX_FOTOS && (
+                  <label className="aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center cursor-pointer gap-1" style={{ borderColor: "rgba(227,194,122,.7)", color: CREME }}>
+                    <Camera size={20} />
+                    <span className="font-body text-[10px] font-bold">Adicionar</span>
+                    <input type="file" accept="image/*" multiple className="hidden" onChange={escolherFotos} />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="inline-flex items-center gap-2 font-body text-xs font-bold px-3 py-2 rounded-lg border cursor-pointer" style={{ borderColor: "rgba(227,194,122,.7)", color: CREME }}>
+                <Video size={14} /> {video ? "Trocar vídeo" : "Enviar vídeo curto (opcional)"}
+                <input type="file" accept="video/*" className="hidden" onChange={escolherVideo} />
+              </label>
+              {video && (
+                <div className="mt-2 flex items-center gap-2">
+                  <video src={video.url} muted playsInline className="w-24 h-16 rounded-lg object-cover" />
+                  <button type="button" onClick={() => setVideo(null)} className="font-body text-xs" style={{ color: "#F3B4A6" }}>remover</button>
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-start gap-2 font-body text-xs mt-1" style={{ color: "rgba(251,243,224,.9)" }}>
+              <input type="checkbox" className="mt-0.5" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
+              <span>Autorizo a divulgação do nome do comércio, das fotos e do vídeo na votação pública e nas redes da organização.</span>
+            </label>
+
+            {erro && <p className="font-body text-sm font-semibold rounded-lg px-3 py-2" style={{ background: "rgba(180,70,47,.2)", color: "#FFD2C7" }}>{erro}</p>}
+
+            <button type="submit" disabled={enviando} className="mt-1 font-body text-sm font-extrabold rounded-xl py-3.5 disabled:opacity-60" style={{ background: `linear-gradient(135deg, ${OURO}, #F5DFA6)`, color: NAVY, boxShadow: "0 8px 28px rgba(227,194,122,.35)" }}>
+              {enviando ? etapa || "Enviando..." : "Enviar inscrição"}
+            </button>
+            <p className="font-body text-[11px] text-center" style={{ color: "rgba(251,243,224,.6)" }}>Seus dados de contato não aparecem na votação.</p>
+          </form>
+        )}
+
+        <p className="text-center mt-8">
+          <a href="#/votacao" className="font-body text-xs font-bold underline" style={{ color: OURO }}>Quer votar? Acesse a votação aberta</a>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Painel Admin → Enquetes: inscrições recebidas
+// onPorNaVotacao(opcao) recebe { texto, titulo, legenda, promocao, foto_url, video_url }
+// -----------------------------------------------------------------------------
+const STATUS = {
+  pendente: { rotulo: "Pendente", bg: "#FFF6E9", cor: "#8A5A12" },
+  aprovada: { rotulo: "Aprovada", bg: "#E7F6EE", cor: "#1E8E5A" },
+  recusada: { rotulo: "Recusada", bg: "#FBEAE5", cor: "#B4462F" },
+};
+
+export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
+  const [lista, setLista] = useState(null);
+  const [erro, setErro] = useState("");
+  const [filtro, setFiltro] = useState("todas");
+  const link = `${window.location.origin}/#/iluminado`;
+  const linkVoto = `${window.location.origin}/#/votacao`;
+
+  const carregar = () => {
+    if (!supabaseConfigurado) { setLista([]); return; }
+    supabase.from("iluminado_inscricoes").select("*").order("criado_em", { ascending: false }).then(({ data, error }) => {
+      if (error) { setErro(/relation|schema cache|does not exist/i.test(error.message) ? "Falta rodar o arquivo supabase-comercio-iluminado.sql no Supabase (SQL Editor)." : error.message); setLista([]); return; }
+      setErro("");
+      setLista(data || []);
+    });
+  };
+  useEffect(carregar, []);
+
+  const mudarStatus = async (insc, status) => {
+    const { error } = await supabase.from("iluminado_inscricoes").update({ status }).eq("id", insc.id);
+    if (error) { notificar(error.message, "erro"); return; }
+    setLista((l) => l.map((x) => (x.id === insc.id ? { ...x, status } : x)));
+  };
+
+  const excluir = async (insc) => {
+    if (!window.confirm(`Excluir a inscrição de ${insc.nome_comercio}?`)) return;
+    const { error } = await supabase.from("iluminado_inscricoes").delete().eq("id", insc.id);
+    if (error) { notificar(error.message, "erro"); return; }
+    setLista((l) => l.filter((x) => x.id !== insc.id));
+  };
+
+  const porNaVotacao = async (insc) => {
+    if (insc.status !== "aprovada") await mudarStatus(insc, "aprovada");
+    onPorNaVotacao?.({
+      texto: insc.nome_comercio,
+      titulo: insc.titulo || "",
+      legenda: insc.legenda || "",
+      promocao: insc.promocao || "",
+      foto_url: (insc.fotos || [])[0] || "",
+      video_url: insc.video_url || "",
+    });
+  };
+
+  const copiar = (t, msg) => { navigator.clipboard?.writeText(t); notificar(msg); };
+  const visiveis = (lista || []).filter((x) => filtro === "todas" || x.status === filtro);
+  const contagem = (s) => (lista || []).filter((x) => x.status === s).length;
+
+  return (
+    <div className="rounded-2xl border p-4 mb-6 max-w-2xl" style={{ borderColor: linha }}>
+      <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>✨ Comércio Iluminado — links</p>
+      <div className="grid sm:grid-cols-2 gap-2 mt-3">
+        {[["Inscrição dos comerciantes", link, "#/iluminado"], ["Votação aberta ao público", linkVoto, "#/votacao"]].map(([rot, url, href]) => (
+          <div key={rot} className="rounded-xl border p-3" style={{ borderColor: linha, background: "#F4F7FA" }}>
+            <p className="font-body text-xs font-bold" style={{ color: "#243447" }}>{rot}</p>
+            <p className="font-body text-[11px] break-all mt-0.5" style={{ color: cor }}>{url}</p>
+            <div className="flex gap-2 mt-2">
+              <button type="button" onClick={() => copiar(url, "Link copiado.")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border bg-white flex items-center gap-1" style={{ borderColor: linha, color: "#425A70" }}><Copy size={11} /> Copiar</button>
+              <a href={href} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white" style={{ background: cor }}>Abrir</a>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 mt-5 flex-wrap">
+        <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>Inscrições recebidas ({(lista || []).length})</p>
+        <div className="flex gap-1">
+          {[["todas", "Todas"], ["pendente", `Pendentes ${contagem("pendente")}`], ["aprovada", `Aprovadas ${contagem("aprovada")}`], ["recusada", "Recusadas"]].map(([id, rot]) => (
+            <button key={id} type="button" onClick={() => setFiltro(id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: filtro === id ? cor : linha, color: filtro === id ? cor : "#66768A", background: filtro === id ? "#EAF3FA" : "#fff" }}>{rot}</button>
+          ))}
+          <button type="button" onClick={carregar} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: linha, color: "#66768A" }}>Atualizar</button>
+        </div>
+      </div>
+
+      {erro && <p className="font-body text-xs mt-3" style={{ color: "#B4462F" }}>{erro}</p>}
+      {lista === null && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Carregando...</p>}
+      {lista && !erro && visiveis.length === 0 && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Nenhuma inscrição {filtro === "todas" ? "ainda" : "nesse filtro"}. Divulgue o link de inscrição.</p>}
+
+      <div className="flex flex-col gap-3 mt-3">
+        {visiveis.map((insc) => {
+          const st = STATUS[insc.status] || STATUS.pendente;
+          const zap = (insc.whatsapp || "").replace(/\D/g, "");
+          return (
+            <div key={insc.id} className="rounded-xl border p-3" style={{ borderColor: linha }}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>{insc.nome_comercio}</p>
+                  <p className="font-body text-[11px]" style={{ color: "#66768A" }}>
+                    {insc.responsavel} · {insc.whatsapp}{insc.endereco ? ` · ${insc.endereco}` : ""} · {new Date(insc.criado_em).toLocaleDateString("pt-BR")}
+                  </p>
+                  {insc.titulo && <p className="font-body text-xs font-semibold mt-1" style={{ color: "#243447" }}>“{insc.titulo}”</p>}
+                  {insc.legenda && <p className="font-body text-xs mt-0.5" style={{ color: "#425A70" }}>{insc.legenda}</p>}
+                  {insc.promocao && <p className="font-body text-xs mt-0.5" style={{ color: "#8A5A12" }}>🎁 {insc.promocao}</p>}
+                </div>
+                <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full shrink-0" style={{ background: st.bg, color: st.cor }}>{st.rotulo}</span>
+              </div>
+              <div className="flex gap-1.5 mt-2 overflow-x-auto">
+                {(insc.fotos || []).map((u) => (
+                  <a key={u} href={u} target="_blank" rel="noreferrer" className="shrink-0"><img src={u} alt="" loading="lazy" className="w-20 h-20 rounded-lg object-cover border" style={{ borderColor: linha }} /></a>
+                ))}
+                {insc.video_url && <a href={insc.video_url} target="_blank" rel="noreferrer" className="shrink-0 w-20 h-20 rounded-lg border flex flex-col items-center justify-center font-body text-[10px] font-bold" style={{ borderColor: linha, color: cor }}><Video size={16} /> vídeo</a>}
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button type="button" onClick={() => porNaVotacao(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: cor }}><Vote size={12} /> Pôr na votação</button>
+                {insc.status !== "aprovada" && <button type="button" onClick={() => mudarStatus(insc, "aprovada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#1E8E5A", color: "#1E8E5A" }}>Aprovar</button>}
+                {insc.status !== "recusada" && <button type="button" onClick={() => mudarStatus(insc, "recusada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: linha, color: "#B4462F" }}>Recusar</button>}
+                {zap && <a href={`https://wa.me/${zap.length <= 11 ? "55" + zap : zap}`} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#1E8E5A" }}><MessageCircle size={12} /> WhatsApp</a>}
+                <button type="button" onClick={() => excluir(insc)} className="font-body text-[11px] px-2 py-1.5" style={{ color: "#B4462F" }} aria-label="Excluir"><Trash2 size={13} /></button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="font-body text-[11px] mt-3" style={{ color: "#8896A6" }}>“Pôr na votação” coloca o comércio como opção no formulário abaixo (com foto, título e legenda). Depois é só publicar ou salvar a votação.</p>
+    </div>
+  );
+}
