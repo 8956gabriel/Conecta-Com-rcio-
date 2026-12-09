@@ -4901,7 +4901,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   // Enquetes — cadastro real (pergunta + opções) e encerrar/reabrir.
   // -------------------------------------------------------------------------
   const [enquetesAdmin, setEnquetesAdmin] = useState(null);
-  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false };
+  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false };
   const [confirmandoZerar, setConfirmandoZerar] = useState(null);
   const [novaEnquete, setNovaEnquete] = useState(ENQUETE_VAZIA);
   const [enviandoFotoOpcao, setEnviandoFotoOpcao] = useState(null);
@@ -4935,6 +4935,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       raio_km: eq.raio_km ?? 12,
       encerra_em: eq.encerra_em ? new Date(eq.encerra_em).toISOString().slice(0, 10) : "",
       mostrar_resultado: !!eq.mostrar_resultado,
+      recebe_iluminado: !!eq.recebe_iluminado,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -5021,10 +5022,10 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       .filter((o) => o.texto.trim())
       .map((o) => {
         const r = { texto: o.texto.trim(), votos: o.votos || 0 };
-        ["titulo", "legenda", "promocao", "foto_url", "video_url", "empresa_id"].forEach((k) => { if (limpar(o[k])) r[k] = limpar(o[k]); });
+        ["titulo", "legenda", "promocao", "foto_url", "video_url", "empresa_id", "inscricao_id", "oculta"].forEach((k) => { if (limpar(o[k])) r[k] = limpar(o[k]); });
         return r;
       });
-    if (!novaEnquete.pergunta.trim() || opcoes.length < 2) { setStatusEnquete("Informe o título e ao menos 2 opções."); return; }
+    if (!novaEnquete.pergunta.trim() || (opcoes.length < 2 && !novaEnquete.recebe_iluminado)) { setStatusEnquete("Informe o título e ao menos 2 opções."); return; }
     const registro = {
       pergunta: novaEnquete.pergunta.trim(),
       descricao: novaEnquete.descricao.trim() || null,
@@ -5033,6 +5034,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       raio_km: Number(novaEnquete.raio_km) || 12,
       encerra_em: novaEnquete.encerra_em ? new Date(`${novaEnquete.encerra_em}T23:59:59`).toISOString() : null,
       mostrar_resultado: !!novaEnquete.mostrar_resultado,
+      recebe_iluminado: !!novaEnquete.recebe_iluminado,
     };
     if (!supabaseConfigurado || String(editandoEnqueteId || "").startsWith("demo-")) {
       if (editandoEnqueteId) setEnquetesAdmin((atual) => (atual ?? listaEnquetes).map((x) => (x.id === editandoEnqueteId ? { ...x, ...registro } : x)));
@@ -5049,6 +5051,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         const { data: atual } = await supabase.from("enquetes").select("opcoes").eq("id", editandoEnqueteId).single();
         const votosAtuais = (atual?.opcoes || []).map((o) => o.votos || 0);
         registro.opcoes = registro.opcoes.map((o, i) => ({ ...o, votos: votosAtuais[i] ?? 0 }));
+        // Inscrições do Comércio Iluminado que chegaram enquanto editava: mantém
+        registro.opcoes = [...registro.opcoes, ...(atual?.opcoes || []).slice(novaEnquete.opcoes.filter((o) => o.existente).length)];
         const { data, error } = await supabase.from("enquetes").update(registro).eq("id", editandoEnqueteId).select().single();
         if (error && /column|schema cache/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-resultado-admin.sql no SQL Editor do Supabase.");
         if (error) throw error;
@@ -8473,6 +8477,10 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                   <input type="checkbox" className="mt-1" checked={!!novaEnquete.mostrar_resultado} onChange={(e) => setNovaEnquete((v) => ({ ...v, mostrar_resultado: e.target.checked }))} />
                   <span><strong>Mostrar resultado ao público</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Desmarcado: só o admin vê os votos (dá pra liberar depois, na lista abaixo)</span></span>
                 </label>
+                <label className="flex items-start gap-2 font-body text-sm" style={{ color: C.ink }}>
+                  <input type="checkbox" className="mt-1" checked={!!novaEnquete.recebe_iluminado} onChange={(e) => setNovaEnquete((v) => ({ ...v, recebe_iluminado: e.target.checked }))} />
+                  <span><strong>✨ Recebe as inscrições do Comércio Iluminado</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Cada comerciante que se inscrever entra nesta votação na hora</span></span>
+                </label>
                 <p className="font-body text-[11px]" style={{ color: "#8896A6" }}>Sempre: sem cadastro e 1 voto por aparelho.</p>
               </div>
 
@@ -8492,7 +8500,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                       <div>
                         <p className="font-display font-bold text-sm" style={{ color: C.ink }}>{eq.pergunta}</p>
                         <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>
-                          {total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
+                          {eq.recebe_iluminado ? "✨ recebe inscrições · " : ""}{total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
                           {" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/votacao-${eq.id}`); notificar("Link da votação copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link</button>
                         </p>
                       </div>
@@ -8526,7 +8534,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                         return (
                           <div key={oi}>
                             <div className="flex justify-between font-body text-xs mb-1" style={{ color: "#425A70" }}>
-                              <span>{o.texto}</span>
+                              <span>{o.texto}{o.oculta && <span className="ml-1 font-bold" style={{ color: "#B4462F" }}>(fora da votação)</span>}</span>
                               <span className="font-semibold">{o.votos || 0} · {pct}%</span>
                             </div>
                             <div className="h-2 rounded-full overflow-hidden" style={{ background: C.blueTint }}>
@@ -15548,6 +15556,7 @@ function PaginaVotacao() {
     const mostrarResultado = fim || votou; // não deixa mais escolher
     const verNumeros = mostrarResultado && !!eq.mostrar_resultado; // contagem só se o admin liberou
     const total = (eq.opcoes || []).reduce((s, o) => s + (o.votos || 0), 0);
+    const semOpcoes = !(eq.opcoes || []).some((o) => !o.oculta);
     const temFoto = (eq.opcoes || []).some((o) => o.foto_url);
     const temVideo = (eq.opcoes || []).some((o) => o.video_url);
     const rico = temVideo || (eq.opcoes || []).some((o) => o.legenda || o.titulo || o.promocao);
@@ -15585,6 +15594,7 @@ function PaginaVotacao() {
 
           <div className={rico ? "grid grid-cols-1 md:grid-cols-2 gap-4" : temFoto ? "grid grid-cols-2 md:grid-cols-3 gap-3" : "flex flex-col gap-2.5"}>
             {(eq.opcoes || []).map((o, i) => {
+              if (o.oculta) return null;
               const pct = total ? Math.round(((o.votos || 0) / total) * 100) : 0;
               const selecionada = escolha[eq.id] === i;
               const meu = meusVotos[eq.id] === i;
@@ -15661,7 +15671,14 @@ function PaginaVotacao() {
             })}
           </div>
 
-          {!mostrarResultado && (
+          {semOpcoes && (
+            <div className="rounded-2xl border-2 border-dashed p-5 text-center" style={{ borderColor: NATAL.ouro }}>
+              <p className="font-display font-bold" style={{ color: C.ink }}>Os comércios estão se inscrevendo! 🎄</p>
+              <p className="font-body text-sm mt-1" style={{ color: "#66768A" }}>As vitrines aparecem aqui assim que cada loja se inscreve. Volte daqui a pouco.</p>
+              <a href="#/iluminado" className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>É lojista? Inscreva o seu comércio</a>
+            </div>
+          )}
+          {!mostrarResultado && !semOpcoes && (
             <div className={rico ? "mt-4 sticky bottom-3 z-10 rounded-2xl p-2 -mx-2" : "mt-4"} style={rico ? { background: "rgba(255,255,255,.92)", backdropFilter: "blur(8px)" } : undefined}>
               {erros[eq.id] && <p className="font-body text-xs mb-2" style={{ color: "#B4462F" }}>{erros[eq.id]}</p>}
               <button onClick={() => votar(eq)} disabled={votando === eq.id}
