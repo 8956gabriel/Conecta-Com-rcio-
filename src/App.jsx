@@ -36,6 +36,7 @@ import AdminShell from "./shared/AdminShell.jsx";
 import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio, definirAlvoAtual } from "./shared/rastreio.js";
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
+import { PaginaInscricaoIluminado, AdminInscricoesIluminado } from "./ComercioIluminado.jsx";
 
 // ---------------------------------------------------------------------------
 // Cidade — nome configurável pelo admin (em vez de "Ivatuba" fixo no código),
@@ -4988,6 +4989,17 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
     });
     setComercianteParaOpcao("");
   };
+  const formEnqueteRef = useRef(null);
+  const adicionarInscricaoNaEnquete = (opcao) => {
+    setNovaEnquete((v) => {
+      if (v.opcoes.some((o) => o.texto.trim().toLowerCase() === opcao.texto.trim().toLowerCase())) return v;
+      const vazia = v.opcoes.findIndex((o) => !o.texto.trim());
+      const opcoes = vazia >= 0 ? v.opcoes.map((o, j) => (j === vazia ? opcao : o)) : [...v.opcoes, opcao];
+      return { ...v, opcoes };
+    });
+    notificar(`${opcao.texto} entrou no formulário da votação. Agora é só salvar/publicar.`);
+    formEnqueteRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const [publicandoEnquete, setPublicandoEnquete] = useState(false);
   const [statusEnquete, setStatusEnquete] = useState("");
 
@@ -8390,7 +8402,9 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
               </div>
             </div>
 
-            <form onSubmit={publicarEnquete} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-2xl mb-6" style={{ borderColor: C.line }}>
+            <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} notificar={notificar} cor={C.blue} linha={C.line} />
+
+            <form ref={formEnqueteRef} onSubmit={publicarEnquete} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-2xl mb-6 scroll-mt-20" style={{ borderColor: C.line }}>
               <div className="flex items-center justify-between gap-2">
                 <p className="font-display font-bold text-sm" style={{ color: C.ink }}>{editandoEnqueteId ? "Editando votação" : "Criar nova votação / enquete"}</p>
                 {editandoEnqueteId && <button type="button" onClick={cancelarEdicaoEnquete} className="font-body text-xs font-bold" style={{ color: "#B4462F" }}>Cancelar edição</button>}
@@ -15308,7 +15322,7 @@ function AcessoRestrito({ tipo, onEntrar }) {
 // "/" ou "#/", sem nenhum cadastro. A rota e refletida na URL (hash), entao
 // esses links podem ser copiados e compartilhados de verdade.
 // ---------------------------------------------------------------------------
-const ROTA_HASH = { site: "#/", conta: "#/entrar", admin: "#/admin", empresario: "#/empresa", prestador: "#/prestador", estatisticas: "#/estatisticas", turismo: "#/turismo", mural: "#/mural", votacao: "#/votacao", termos: "#/termos", privacidade: "#/privacidade", utilidade: "#/utilidade", ouvidoria: "#/ouvidoria", classificados: "#/classificados", fomento: "#/fomento", "fomento-admin": "#/fomento-admin", "fomento-agente": "#/fomento-agente", sala: "#/sala", "sala-agente": "#/sala-agente", "sala-admin": "#/sala-admin", acesso: "#/acesso", portal: "#/portal" };
+const ROTA_HASH = { site: "#/", conta: "#/entrar", admin: "#/admin", empresario: "#/empresa", prestador: "#/prestador", estatisticas: "#/estatisticas", turismo: "#/turismo", mural: "#/mural", votacao: "#/votacao", iluminado: "#/iluminado", termos: "#/termos", privacidade: "#/privacidade", utilidade: "#/utilidade", ouvidoria: "#/ouvidoria", classificados: "#/classificados", fomento: "#/fomento", "fomento-admin": "#/fomento-admin", "fomento-agente": "#/fomento-agente", sala: "#/sala", "sala-agente": "#/sala-agente", "sala-admin": "#/sala-admin", acesso: "#/acesso", portal: "#/portal" };
 
 function modoDaHash(hash) {
   const h = (hash || "").toLowerCase();
@@ -15325,6 +15339,7 @@ function modoDaHash(hash) {
   if (h.startsWith("#/estatisticas") || h.startsWith("#/numeros")) return "estatisticas";
   if (h.startsWith("#/turismo")) return "turismo";
   if (h.startsWith("#/mural")) return "mural";
+  if (h.startsWith("#/iluminado") || h.startsWith("#/inscricao")) return "iluminado";
   if (h.startsWith("#/votacao") || h.startsWith("#/votar")) return "votacao";
   if (h.startsWith("#/utilidade")) return "utilidade";
   if (h.startsWith("#/ouvidoria")) return "ouvidoria";
@@ -16854,6 +16869,7 @@ export default function ConectaComercio() {
     { id: "fomento", label: "Fomento Paraná", icon: Landmark, oculto: !visivelNoSite(siteConfig, "fomento") },
     { id: "sala", label: "Sala do Empreendedor", icon: Store, oculto: !visivelNoSite(siteConfig, "sala") },
     { id: "acesso", label: "Acesso", icon: Store, oculto: true },
+    { id: "iluminado", label: "Comércio Iluminado", icon: Sparkles, oculto: true }, // inscrição dos comerciantes (#/iluminado)
     // Um botão só para todas as áreas com login (Conecta, Sala e Fomento): leva ao Portal
     { id: "portal", label: sessao && perfil ? (perfil.nome ? `Olá, ${perfil.nome.split(" ")[0]} · Minhas áreas` : "Minhas áreas") : "Entrar", icon: sessao && perfil ? LayoutDashboard : LogIn },
     { id: "termos", label: "Termos de uso", icon: FileText, oculto: true },
@@ -17018,6 +17034,7 @@ export default function ConectaComercio() {
       {modo === "estatisticas" && <ModuloProtegido id="estatisticas" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><EstatisticasPublicas /></ModuloProtegido>}
       {modo === "turismo" && <ModuloProtegido id="turismo" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaTurismo siteConfig={siteConfig} /></ModuloProtegido>}
       {modo === "mural" && <ModuloProtegido id="mural" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaMural perfil={perfil} /></ModuloProtegido>}
+      {modo === "iluminado" && <PaginaInscricaoIluminado />}
       {modo === "votacao" && <ModuloProtegido id="votacao" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaVotacao /></ModuloProtegido>}
       {modo === "utilidade" && <ModuloProtegido id="utilidade" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaUtilidadePublica /></ModuloProtegido>}
       {modo === "ouvidoria" && <ModuloProtegido id="ouvidoria" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaOuvidoria /></ModuloProtegido>}
