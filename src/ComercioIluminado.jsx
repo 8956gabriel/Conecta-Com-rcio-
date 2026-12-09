@@ -158,9 +158,9 @@ export function PaginaInscricaoIluminado() {
             <CheckCircle2 size={44} className="mx-auto" style={{ color: OURO }} />
             <h2 className="font-display font-extrabold text-xl mt-3" style={{ color: CREME }}>{enviado.atualizada ? "Inscrição atualizada!" : "Inscrição enviada!"}</h2>
             <p className="font-body text-sm mt-2" style={{ color: "rgba(251,243,224,.85)" }}>
-              Recebemos a inscrição de <strong>{dados.nome_comercio}</strong>. Depois da conferência, o seu comércio entra na votação aberta à população. Fique de olho no WhatsApp informado.
+              <strong>{dados.nome_comercio}</strong> já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!
             </p>
-            <a href="#/votacao" className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver a votação</a>
+            <a href="#/votacao" className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver na votação</a>
           </div>
         ) : (
           <form onSubmit={enviar} className="mt-8 rounded-3xl p-5 md:p-6 border flex flex-col gap-3" style={{ background: "rgba(255,255,255,.06)", borderColor: "rgba(227,194,122,.55)", backdropFilter: "blur(6px)" }}>
@@ -236,11 +236,10 @@ export function PaginaInscricaoIluminado() {
 // Painel Admin → Enquetes: inscrições recebidas
 // onPorNaVotacao(opcao) recebe { texto, titulo, legenda, promocao, foto_url, video_url }
 // -----------------------------------------------------------------------------
-const STATUS = {
-  pendente: { rotulo: "Pendente", bg: "#FFF6E9", cor: "#8A5A12" },
-  aprovada: { rotulo: "Aprovada", bg: "#E7F6EE", cor: "#1E8E5A" },
-  recusada: { rotulo: "Recusada", bg: "#FBEAE5", cor: "#B4462F" },
-};
+const situacao = (insc) =>
+  insc.status === "recusada" ? { rotulo: "Fora da votação", bg: "#FBEAE5", cor: "#B4462F" }
+  : insc.enquete_id ? { rotulo: "Na votação", bg: "#E7F6EE", cor: "#1E8E5A" }
+  : { rotulo: "Sem votação aberta", bg: "#FFF6E9", cor: "#8A5A12" };
 
 export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
   const [lista, setLista] = useState(null);
@@ -263,6 +262,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
     const { error } = await supabase.from("iluminado_inscricoes").update({ status }).eq("id", insc.id);
     if (error) { notificar(error.message, "erro"); return; }
     setLista((l) => l.map((x) => (x.id === insc.id ? { ...x, status } : x)));
+    notificar(status === "recusada" ? `${insc.nome_comercio} saiu da votação.` : `${insc.nome_comercio} está na votação.`);
   };
 
   const excluir = async (insc) => {
@@ -273,7 +273,6 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
   };
 
   const porNaVotacao = async (insc) => {
-    if (insc.status !== "aprovada") await mudarStatus(insc, "aprovada");
     onPorNaVotacao?.({
       texto: insc.nome_comercio,
       titulo: insc.titulo || "",
@@ -285,7 +284,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
   };
 
   const copiar = (t, msg) => { navigator.clipboard?.writeText(t); notificar(msg); };
-  const visiveis = (lista || []).filter((x) => filtro === "todas" || x.status === filtro);
+  const visiveis = (lista || []).filter((x) => filtro === "todas" || (filtro === "na" ? x.status !== "recusada" : x.status === filtro));
   const contagem = (s) => (lista || []).filter((x) => x.status === s).length;
 
   return (
@@ -307,7 +306,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
       <div className="flex items-center justify-between gap-2 mt-5 flex-wrap">
         <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>Inscrições recebidas ({(lista || []).length})</p>
         <div className="flex gap-1">
-          {[["todas", "Todas"], ["pendente", `Pendentes ${contagem("pendente")}`], ["aprovada", `Aprovadas ${contagem("aprovada")}`], ["recusada", "Recusadas"]].map(([id, rot]) => (
+          {[["todas", "Todas"], ["na", `Na votação ${(lista || []).filter((x) => x.status !== "recusada").length}`], ["recusada", `Fora ${contagem("recusada")}`]].map(([id, rot]) => (
             <button key={id} type="button" onClick={() => setFiltro(id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: filtro === id ? cor : linha, color: filtro === id ? cor : "#66768A", background: filtro === id ? "#EAF3FA" : "#fff" }}>{rot}</button>
           ))}
           <button type="button" onClick={carregar} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: linha, color: "#66768A" }}>Atualizar</button>
@@ -320,7 +319,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
 
       <div className="flex flex-col gap-3 mt-3">
         {visiveis.map((insc) => {
-          const st = STATUS[insc.status] || STATUS.pendente;
+          const st = situacao(insc);
           const zap = (insc.whatsapp || "").replace(/\D/g, "");
           return (
             <div key={insc.id} className="rounded-xl border p-3" style={{ borderColor: linha }}>
@@ -343,9 +342,10 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
                 {insc.video_url && <a href={insc.video_url} target="_blank" rel="noreferrer" className="shrink-0 w-20 h-20 rounded-lg border flex flex-col items-center justify-center font-body text-[10px] font-bold" style={{ borderColor: linha, color: cor }}><Video size={16} /> vídeo</a>}
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
-                <button type="button" onClick={() => porNaVotacao(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: cor }}><Vote size={12} /> Pôr na votação</button>
-                {insc.status !== "aprovada" && <button type="button" onClick={() => mudarStatus(insc, "aprovada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#1E8E5A", color: "#1E8E5A" }}>Aprovar</button>}
-                {insc.status !== "recusada" && <button type="button" onClick={() => mudarStatus(insc, "recusada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: linha, color: "#B4462F" }}>Recusar</button>}
+                {insc.status === "recusada"
+                  ? <button type="button" onClick={() => mudarStatus(insc, "aprovada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#1E8E5A", color: "#1E8E5A" }}>Voltar para a votação</button>
+                  : <button type="button" onClick={() => mudarStatus(insc, "recusada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: linha, color: "#B4462F" }}>Tirar da votação</button>}
+                {!insc.enquete_id && insc.status !== "recusada" && <button type="button" onClick={() => porNaVotacao(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: cor }}><Vote size={12} /> Pôr no formulário</button>}
                 {zap && <a href={`https://wa.me/${zap.length <= 11 ? "55" + zap : zap}`} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#1E8E5A" }}><MessageCircle size={12} /> WhatsApp</a>}
                 <button type="button" onClick={() => excluir(insc)} className="font-body text-[11px] px-2 py-1.5" style={{ color: "#B4462F" }} aria-label="Excluir"><Trash2 size={13} /></button>
               </div>
@@ -353,7 +353,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
           );
         })}
       </div>
-      <p className="font-body text-[11px] mt-3" style={{ color: "#8896A6" }}>“Pôr na votação” coloca o comércio como opção no formulário abaixo (com foto, título e legenda). Depois é só publicar ou salvar a votação.</p>
+      <p className="font-body text-[11px] mt-3" style={{ color: "#8896A6" }}>Cada inscrição entra sozinha na votação marcada com “✨ Recebe as inscrições do Comércio Iluminado”. “Tirar da votação” esconde o comércio na hora (os votos dele ficam guardados).</p>
     </div>
   );
 }
