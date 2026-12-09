@@ -17067,7 +17067,7 @@ export default function ConectaComercio() {
       {modo === "utilidade" && <ModuloProtegido id="utilidade" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaUtilidadePublica /></ModuloProtegido>}
       {modo === "ouvidoria" && <ModuloProtegido id="ouvidoria" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaOuvidoria /></ModuloProtegido>}
       {modo === "classificados" && <ModuloProtegido id="classificados" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaClassificados /></ModuloProtegido>}
-      {modo === "fomento" && <ModuloProtegido id="fomento" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><FomentoPublico siteConfig={siteConfig} /></ModuloProtegido>}
+      {modo === "fomento" && <ModuloProtegido id="fomento" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><FomentoPublico siteConfig={siteConfig} semBanner /></ModuloProtegido>}
       {modo === "sala" && <ModuloProtegido id="sala" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><SalaPublico /></ModuloProtegido>}
       {modo === "acesso" && <PortalAcesso />}
       {modo === "portal" && <PortalPlataforma siteConfig={siteConfig} />}

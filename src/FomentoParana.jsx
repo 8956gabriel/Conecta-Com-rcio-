@@ -625,7 +625,7 @@ function DetalheLinha({ linha, materiais, whatsAgente, nomeAgente, onPreCadastro
 // ---------------------------------------------------------------------------
 // ÁREA PÚBLICA — FOMENTO PARANÁ – CRÉDITO PARA EMPREENDEDORES   (#/fomento)
 // ---------------------------------------------------------------------------
-export function FomentoPublico({ siteConfig }) {
+export function FomentoPublico({ siteConfig , semBanner = false }) {
   const { config, linhas, materiais, rankingOficial } = useFomentoPublico();
   const rankingPublicado = (rankingOficial || []).filter((r) => r.publicar);
   const [resumoPublico, setResumoPublico] = useState(null);
@@ -669,7 +669,7 @@ export function FomentoPublico({ siteConfig }) {
         <div className="rounded-3xl overflow-hidden relative text-white p-6 md:p-10" style={{ background: `linear-gradient(125deg, ${F.blueDeep}, ${F.blue})` }}>
           <div aria-hidden className="absolute -right-16 -top-16 w-72 h-72 rounded-full" style={{ background: "rgba(37,168,91,0.22)" }} />
           <div aria-hidden className="absolute right-24 -bottom-20 w-48 h-48 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }} />
-          <div className={`relative ${config?.banner_url ? "grid md:grid-cols-[1.25fr_1fr] gap-6 items-center" : ""}`}>
+          <div className={`relative ${config?.banner_url && !semBanner ? "grid md:grid-cols-[1.25fr_1fr] gap-6 items-center" : ""}`}>
           <div className="max-w-2xl">
             {config?.logo_url && (
               <span className="inline-flex items-center bg-white rounded-2xl px-4 py-2.5 mb-4 shadow-lg">
@@ -688,7 +688,7 @@ export function FomentoPublico({ siteConfig }) {
               <button onClick={() => rolar("fp-docs")} className="font-body text-sm font-bold rounded-xl px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(255,255,255,0.14)" }}><FileText size={15} /> Documentos</button>
             </div>
           </div>
-          {config?.banner_url && (
+          {config?.banner_url && !semBanner && (
             <img src={config.banner_url} alt={`${config?.agente_nome || "Agente de Crédito"} — Agente de Crédito da Fomento Paraná em Ivatuba`}
               className="w-full max-w-sm mx-auto rounded-2xl shadow-2xl border border-white/20" loading="lazy" />
           )}
