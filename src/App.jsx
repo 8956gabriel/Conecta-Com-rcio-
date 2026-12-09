@@ -36,7 +36,8 @@ import AdminShell from "./shared/AdminShell.jsx";
 import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio, definirAlvoAtual } from "./shared/rastreio.js";
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
-import { PaginaInscricaoIluminado, AdminInscricoesIluminado } from "./ComercioIluminado.jsx";
+import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
+const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
 
 // ---------------------------------------------------------------------------
 // Cidade — nome configurável pelo admin (em vez de "Ivatuba" fixo no código),
@@ -15552,13 +15553,14 @@ function PaginaVotacao() {
     const rico = temVideo || (eq.opcoes || []).some((o) => o.legenda || o.titulo || o.promocao);
     const maior = Math.max(0, ...(eq.opcoes || []).map((o) => o.votos || 0));
     return (
-      <div className="rounded-3xl border overflow-hidden bg-white shadow-sm" style={{ borderColor: C.line }}>
-        <div className="px-5 py-5 text-white relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${C.blueDeep}, ${C.blue})` }}>
-          <div className="absolute -right-6 -top-6 w-32 h-32 rounded-full opacity-20" style={{ background: C.amber, filter: "blur(30px)" }} />
-          <span className="font-body text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style={{ background: fim ? "rgba(255,255,255,.15)" : C.amber, color: fim ? "#fff" : C.ink }}>
+      <div className="rounded-3xl border-2 overflow-hidden bg-white" style={{ borderColor: NATAL.ouro, boxShadow: "0 18px 50px rgba(0,0,0,.35), 0 0 0 4px rgba(227,194,122,.12)" }}>
+        <div className="px-5 py-5 text-white relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${NATAL.navy}, ${NATAL.navy2})`, borderBottom: `2px solid ${NATAL.ouro}` }}>
+          <div className="absolute -right-6 -top-6 w-32 h-32 rounded-full opacity-25" style={{ background: NATAL.ouro, filter: "blur(30px)" }} />
+          <span className="absolute right-4 top-3 text-2xl opacity-80 select-none" aria-hidden>✨</span>
+          <span className="font-body text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style={{ background: fim ? "rgba(255,255,255,.15)" : NATAL.ouro, color: fim ? "#fff" : NATAL.navy }}>
             {fim ? (eq.mostrar_resultado ? "Encerrada · resultado final" : "Encerrada") : "Votação aberta"}
           </span>
-          <h3 className="font-display text-xl md:text-2xl font-extrabold mt-3 relative">{eq.pergunta}</h3>
+          <h3 className="font-display text-xl md:text-2xl font-extrabold mt-3 relative" style={{ color: NATAL.creme }}>{eq.pergunta}</h3>
           {eq.descricao && <p className="font-body text-sm text-white/80 mt-1.5 relative">{eq.descricao}</p>}
           <div className="flex flex-wrap items-center gap-3 mt-3 font-body text-[11px] text-white/75 relative">
             {eq.mostrar_resultado && <span>{total} {total === 1 ? "voto" : "votos"}</span>}
@@ -15594,7 +15596,7 @@ function PaginaVotacao() {
               return (
                 <div key={i} role="button" tabIndex={0} onClick={escolher} onKeyDown={(e) => { if (e.key === "Enter") escolher(); }}
                   className="text-left rounded-2xl border-2 overflow-hidden transition-all relative flex flex-col"
-                  style={{ borderColor: selecionada || meu ? C.blue : C.line, background: selecionada ? C.blueTint2 : "#fff", cursor: mostrarResultado ? "default" : "pointer", boxShadow: selecionada ? "0 8px 24px rgba(10,90,168,.15)" : "none" }}>
+                  style={{ borderColor: selecionada || meu ? NATAL.ouroForte : C.line, background: selecionada ? "#FFF9EC" : "#fff", cursor: mostrarResultado ? "default" : "pointer", boxShadow: selecionada ? "0 10px 28px rgba(201,154,61,.35)" : "none", transform: selecionada ? "translateY(-2px)" : "none" }}>
                   {(temFoto || temVideo) && (
                     <div className={`${rico ? "aspect-video" : "aspect-[4/3]"} w-full relative`} style={{ background: C.blueTint }}>
                       {o.video_url ? (
@@ -15609,8 +15611,8 @@ function PaginaVotacao() {
                   <div className="p-3 flex flex-col flex-1">
                     <div className="flex items-start gap-2">
                       {!mostrarResultado && (
-                        <span className="mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center" style={{ borderColor: selecionada ? C.blue : "#B8C7D6" }}>
-                          {selecionada && <span className="w-2 h-2 rounded-full" style={{ background: C.blue }} />}
+                        <span className="mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center" style={{ borderColor: selecionada ? NATAL.ouroForte : "#B8C7D6" }}>
+                          {selecionada && <span className="w-2 h-2 rounded-full" style={{ background: NATAL.ouroForte }} />}
                         </span>
                       )}
                       <div className="min-w-0">
@@ -15641,7 +15643,7 @@ function PaginaVotacao() {
                         </div>
                       </div>
                     )}
-                    {meu && <p className="font-body text-[10px] font-bold mt-2" style={{ color: C.blue }}>✓ Seu voto</p>}
+                    {meu && <p className="font-body text-[10px] font-bold mt-2" style={{ color: NATAL.ouroForte }}>⭐ Seu voto</p>}
                     {verNumeros && (
                       <div className="mt-auto pt-2">
                         <div className="flex justify-between font-body text-[11px] mb-1" style={{ color: "#425A70" }}>
@@ -15663,7 +15665,7 @@ function PaginaVotacao() {
             <div className={rico ? "mt-4 sticky bottom-3 z-10 rounded-2xl p-2 -mx-2" : "mt-4"} style={rico ? { background: "rgba(255,255,255,.92)", backdropFilter: "blur(8px)" } : undefined}>
               {erros[eq.id] && <p className="font-body text-xs mb-2" style={{ color: "#B4462F" }}>{erros[eq.id]}</p>}
               <button onClick={() => votar(eq)} disabled={votando === eq.id}
-                className="glow-btn w-full font-body text-sm font-bold text-white rounded-xl py-3 flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: C.blue }}>
+                className="w-full font-body text-sm font-extrabold rounded-xl py-3.5 flex items-center justify-center gap-2 disabled:opacity-60" style={{ background: `linear-gradient(135deg, ${NATAL.ouro}, #F5DFA6)`, color: NATAL.navy, boxShadow: "0 8px 24px rgba(227,194,122,.45)" }}>
                 <Vote size={16} /> {votando === eq.id ? (eq.exigir_localizacao ? "Confirmando localização..." : "Registrando voto...") : "Confirmar meu voto"}
               </button>
               <p className="font-body text-[11px] text-center mt-2" style={{ color: "#8896A6" }}>
@@ -15678,21 +15680,30 @@ function PaginaVotacao() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-6 py-10">
-      <SectionHeader eyebrow="Sua voz" title="Votação pública" sub="Escolha sua opção e confirme — sem cadastro, 1 voto por aparelho" />
+    <FundoNatal>
+    <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
+      <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />
+      <div className="h-8" />
       {aberta && (
-        <button onClick={() => { setAberta(null); window.history.replaceState(null, "", "#/votacao"); }} className="font-body text-xs font-bold mb-4" style={{ color: C.blue }}>
+        <button onClick={() => { setAberta(null); window.history.replaceState(null, "", "#/votacao"); }} className="font-body text-xs font-bold mb-4" style={{ color: NATAL.ouro }}>
           ← Ver todas as votações
         </button>
       )}
-      {lista === null && <Skeleton className="h-64 w-full rounded-3xl" />}
+      {lista === null && <div className="h-64 w-full rounded-3xl animate-pulse" style={{ background: "rgba(255,255,255,.08)" }} />}
       {lista && visiveis.length === 0 && (
-        <p className="font-body text-sm" style={{ color: "#66768A" }}>Nenhuma votação no momento. Volte em breve!</p>
+        <div className="rounded-3xl border p-6 text-center" style={{ borderColor: "rgba(227,194,122,.55)", background: "rgba(255,255,255,.06)" }}>
+          <p className="font-display font-bold" style={{ color: NATAL.creme }}>A votação abre em breve! 🎄</p>
+          <p className="font-body text-sm mt-1" style={{ color: "rgba(251,243,224,.8)" }}>Os comércios estão caprichando nas vitrines. Volte daqui a pouco.</p>
+        </div>
       )}
       <div className="flex flex-col gap-6">
         {visiveis.map((eq) => <React.Fragment key={eq.id}>{Cartao({ eq })}</React.Fragment>)}
       </div>
+      <p className="text-center mt-10">
+        <a href="#/iluminado" className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>É lojista? Inscreva o seu comércio</a>
+      </p>
     </div>
+    </FundoNatal>
   );
 }
 

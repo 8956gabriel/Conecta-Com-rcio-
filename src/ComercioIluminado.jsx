@@ -8,14 +8,14 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
 
-const NAVY = "#0B1E4A";
-const NAVY2 = "#13306E";
-const OURO = "#E3C27A";
-const CREME = "#FBF3E0";
-const DATA_RESULTADO = "23/12/2026";
+export const NAVY = "#0B1E4A";
+export const NAVY2 = "#13306E";
+export const OURO = "#E3C27A";
+export const CREME = "#FBF3E0";
+export const DATA_RESULTADO = "23/12/2026";
 const MAX_FOTOS = 5;
 
-function useFonteCursiva() {
+export function useFonteCursiva() {
   useEffect(() => {
     if (document.getElementById("fonte-great-vibes")) return;
     const l = document.createElement("link");
@@ -39,13 +39,43 @@ async function enviarArquivo(arquivo) {
   return supabase.storage.from("uploads").getPublicUrl(caminho).data.publicUrl;
 }
 
+// Fundo azul-noite com estrelinhas e flocos — usado na inscrição e na votação
+export function FundoNatal({ children }) {
+  return (
+    <div className="min-h-screen relative overflow-hidden" style={{ background: `radial-gradient(ellipse at top, ${NAVY2} 0%, ${NAVY} 55%, #081536 100%)` }}>
+      <div aria-hidden className="absolute inset-0 pointer-events-none opacity-60" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "46px 46px" }} />
+      <div aria-hidden className="absolute top-0 inset-x-0 h-10 pointer-events-none flex justify-around" style={{ color: "rgba(255,255,255,.45)" }}>
+        {Array.from({ length: 9 }).map((_, i) => <span key={i} className="text-lg" style={{ marginTop: i % 2 ? 18 : 6 }}>❄</span>)}
+      </div>
+      <div className="relative">{children}</div>
+    </div>
+  );
+}
+
+// Cabeçalho com o logo do Comércio Iluminado
+export function CabecalhoNatal({ subtitulo, texto }) {
+  useFonteCursiva();
+  return (
+    <header className="text-center">
+      <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
+        style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />
+      <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>Comércio Iluminado</h1>
+      {subtitulo && <p className="font-body font-extrabold uppercase text-sm md:text-base mt-4 tracking-wide" style={{ color: CREME }}>{subtitulo}</p>}
+      {texto && <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>{texto}</p>}
+      <div className="flex flex-wrap justify-center gap-2 mt-5">
+        <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><Trophy size={13} /> Prêmio + Troféu</span>
+        <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><CalendarDays size={13} /> Resultado dia {DATA_RESULTADO}</span>
+      </div>
+    </header>
+  );
+}
+
 const campo = "w-full font-body text-sm rounded-xl px-3.5 py-3 outline-none border bg-white/95 text-[#243447] placeholder:text-[#8896A6]";
 
 // -----------------------------------------------------------------------------
 // Página pública de inscrição
 // -----------------------------------------------------------------------------
 export function PaginaInscricaoIluminado() {
-  useFonteCursiva();
   const [dados, setDados] = useState({ nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "" });
   const [fotos, setFotos] = useState([]);
   const [video, setVideo] = useState(null);
@@ -117,21 +147,11 @@ export function PaginaInscricaoIluminado() {
   };
 
   return (
-    <div className="min-h-screen relative overflow-hidden" style={{ background: `radial-gradient(ellipse at top, ${NAVY2} 0%, ${NAVY} 55%, #081536 100%)` }}>
-      <div aria-hidden className="absolute inset-0 pointer-events-none opacity-60" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "46px 46px" }} />
-      <div className="relative max-w-xl mx-auto px-4 pt-10 pb-16">
-        <header className="text-center">
-          <p className="font-body text-[11px] font-bold uppercase tracking-[.25em]" style={{ color: OURO }}>Natal 2026 · Ivatuba</p>
-          <h1 className="text-6xl md:text-7xl leading-[1.05] mt-2" style={tituloCursivo}>Comércio<br />Iluminado</h1>
-          <p className="font-body font-extrabold uppercase text-sm md:text-base mt-5 tracking-wide" style={{ color: CREME }}>A magia do Natal vai tomar conta do comércio de Ivatuba!</p>
-          <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>
-            Se você é lojista, capriche na decoração da sua vitrine e inscreva o seu comércio. A população vai votar nas decorações mais criativas da cidade.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 mt-5">
-            <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><Trophy size={13} /> Prêmio + Troféu</span>
-            <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><CalendarDays size={13} /> Resultado dia {DATA_RESULTADO}</span>
-          </div>
-        </header>
+    <FundoNatal>
+      <div className="max-w-xl mx-auto px-4 pt-10 pb-16">
+        <CabecalhoNatal
+          subtitulo="A magia do Natal vai tomar conta do comércio de Ivatuba!"
+          texto="Se você é lojista, capriche na decoração da sua vitrine e inscreva o seu comércio. A população vai votar nas decorações mais criativas da cidade." />
 
         {enviado ? (
           <div className="mt-8 rounded-3xl p-6 text-center border" style={{ background: "rgba(255,255,255,.06)", borderColor: OURO }}>
@@ -208,7 +228,7 @@ export function PaginaInscricaoIluminado() {
           <a href="#/votacao" className="font-body text-xs font-bold underline" style={{ color: OURO }}>Quer votar? Acesse a votação aberta</a>
         </p>
       </div>
-    </div>
+    </FundoNatal>
   );
 }
 
