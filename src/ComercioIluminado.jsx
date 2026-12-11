@@ -56,10 +56,24 @@ export function FundoNatal({ children }) {
 }
 
 // Cabeçalho com o logo do Comércio Iluminado
+// Logos da realização (Conecta Comércio + Sala do Empreendedor / Secretaria de
+// Indústria e Comércio / Prefeitura de Ivatuba) — em tudo do Comércio Iluminado
+export function LogosRealizacao({ compacto = false, className = "" }) {
+  return (
+    <div className={`mx-auto rounded-2xl bg-white flex flex-col sm:flex-row items-center justify-center gap-x-5 gap-y-2 ${compacto ? "px-3 py-2.5 max-w-md" : "px-4 py-3 max-w-xl"} ${className}`}
+      style={{ boxShadow: "0 0 0 2px rgba(227,194,122,.65), 0 8px 24px rgba(0,0,0,.25)" }}>
+      <img src="/iluminado-logo-conecta.png" alt="Conecta Comércio" className={`${compacto ? "h-11 sm:h-10" : "h-14"} w-auto select-none`} />
+      <span aria-hidden className="hidden sm:block w-px self-stretch" style={{ background: "#D7DEE6" }} />
+      <img src="/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Secretaria Municipal de Indústria e Comércio · Prefeitura de Ivatuba" className={`w-full ${compacto ? "max-w-[290px] sm:max-w-[250px]" : "max-w-[330px]"} h-auto select-none`} />
+    </div>
+  );
+}
+
 export function CabecalhoNatal({ subtitulo, texto }) {
   useFonteCursiva();
   return (
     <header className="text-center">
+      <LogosRealizacao compacto className="mb-5" />
       <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
         style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />
       <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>Comércio Iluminado</h1>
@@ -250,6 +264,10 @@ export function PaginaInscricaoIluminado() {
         <p className="text-center mt-8">
           <a href="#/votacao" className="font-body text-xs font-bold underline" style={{ color: OURO }}>Quer votar? Acesse a votação aberta</a>
         </p>
+        <div className="mt-10 text-center">
+          <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
+          <LogosRealizacao />
+        </div>
       </div>
     </FundoNatal>
   );

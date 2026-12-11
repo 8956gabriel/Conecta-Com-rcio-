@@ -38,7 +38,7 @@ import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
 import { imagemCompativel } from "./shared/imagemCompativel";
-import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
+import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, LogosRealizacao, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
 const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
 
 // ---------------------------------------------------------------------------
@@ -16033,6 +16033,10 @@ function PaginaVotacao() {
       <p className="text-center mt-10">
         <a href="#/iluminado" className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>É lojista? Inscreva o seu comércio</a>
       </p>
+      <div className="mt-10 text-center">
+        <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
+        <LogosRealizacao />
+      </div>
     </div>
     </FundoNatal>
   );
