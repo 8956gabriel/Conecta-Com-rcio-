@@ -63,3 +63,46 @@ ${paginas.join("")}
 </body></html>`);
   janela.document.close();
 }
+
+// -----------------------------------------------------------------------------
+// "Pedir votos": mensagem pronta para o comerciante mandar no WhatsApp/status
+// -----------------------------------------------------------------------------
+const quandoAbre = (eq) => {
+  if (!eq?.inicia_em || new Date(eq.inicia_em) <= new Date()) return "";
+  if (new Date(eq.inicia_em).getUTCFullYear() >= 2100) return "\n🏁 A votação abre em breve — guarde este link!";
+  const d = new Date(eq.inicia_em);
+  return `\n🏁 A votação abre dia ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} — guarde este link!`;
+};
+
+export function mensagemPedirVotos({ nome, link, eq }) {
+  const votacao = String(eq?.pergunta || "Comércio Iluminado").split(/\s[—–-]\s/)[0];
+  const ate = eq?.encerra_em ? `\n🗓️ Vale até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}.` : "";
+  return `🎄✨ O *${nome}* está participando do *${votacao}*!
+
+Nossa decoração de Natal está concorrendo à vitrine mais bonita da cidade e o seu voto faz toda a diferença 💛
+
+👉 Vote aqui: ${link}
+
+É rapidinho: abra o link, toque em *Escolher este comércio* e confirme. Sem cadastro, 1 voto por celular.${quandoAbre(eq)}${ate}
+
+Obrigado pelo carinho! 🙏`;
+}
+
+// Acha o comércio na votação pública pelo nome (logo depois da inscrição)
+export async function acharComercioNaVotacao(supabase, nome) {
+  const { data, error } = await supabase.rpc("enquetes_publicas");
+  if (error || !data) return null;
+  const alvo = String(nome || "").trim().toLowerCase();
+  for (const eq of data) {
+    if (!eq.ativa) continue;
+    const idx = (eq.opcoes || []).findIndex((o) => !o.oculta && String(o.texto || "").trim().toLowerCase() === alvo);
+    if (idx >= 0) return { eq, idx, link: linkDoComercio(eq.id, idx) };
+  }
+  return null;
+}
+
+export const linkWhatsApp = (texto, numero = "") => {
+  const n = String(numero).replace(/\D/g, "");
+  const dest = n ? (n.length <= 11 ? "55" + n : n) : "";
+  return `https://wa.me/${dest}?text=${encodeURIComponent(texto)}`;
+};
