@@ -8,15 +8,53 @@
 // =============================================================================
 import React, { useEffect, useMemo, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Store, Briefcase, Tag, ClipboardList, Users, HandCoins, Inbox, ArrowLeftRight, ExternalLink, FileText, FileSpreadsheet } from "lucide-react";
+import { Store, Briefcase, Tag, ClipboardList, Users, HandCoins, Inbox, ArrowLeftRight, ExternalLink, FileText, FileSpreadsheet, Eye, MessageCircle, Ticket, Zap, Vote, Star } from "lucide-react";
 import { supabase, supabaseConfigurado } from "../supabaseClient";
 
 const AZUL = "var(--cor-principal, #0A5AA8)";
 const INK = "#0E2233", MUTED = "#5C7186", LINHA = "#DCE7F2";
-const COR_SALA = "#F19F74", COR_FOMENTO = "#1E8E5A";
+const COR_SALA = "#F19F74", COR_FOMENTO = "#1E8E5A", COR_MOV = "#D97706";
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const STATUS_FOMENTO = { novo: "Novas", em_contato: "Em contato", documentacao: "Documentação", em_analise: "Em análise", concedido: "Concedidas", negado: "Negadas" };
 const moeda = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+
+// Só a contagem (sem trazer as linhas). null = sem permissão / tabela não existe.
+async function contar(tabela, filtro) {
+  if (!supabaseConfigurado) return null;
+  let q = supabase.from(tabela).select("*", { count: "exact", head: true });
+  if (filtro) q = filtro(q);
+  const { count, error } = await q;
+  return error ? null : count || 0;
+}
+
+// Movimento no Conecta: visitas, contatos, cupons, ofertas, votos e avaliações do ano
+async function buscarMovimento(ano) {
+  const ini = `${ano}-01-01T00:00:00-03:00`, fim = `${ano + 1}-01-01T00:00:00-03:00`;
+  const noAno = (col) => (q) => q.gte(col, ini).lt(col, fim);
+  const pv = (extra) => (q) => extra(q.gte("criado_em", ini).lt("criado_em", fim));
+  const mesIni = (m) => `${ano}-${String(m + 1).padStart(2, "0")}-01T00:00:00-03:00`;
+  const mesFim = (m) => (m === 11 ? fim : mesIni(m + 1));
+  const [visitas, perfis, whatsapp, contatos, cuponsPegos, cuponsUsados, usosValor, ofertas, avaliacoes, enquetes, porMes] = await Promise.all([
+    contar("page_views", pv((q) => q.eq("tipo", "entrada"))),
+    contar("page_views", pv((q) => q.eq("tipo", "perfil"))),
+    contar("page_views", pv((q) => q.eq("tipo", "clique").eq("alvo_tipo", "whatsapp"))),
+    contar("page_views", pv((q) => q.eq("tipo", "clique"))),
+    contar("cupom_resgates", noAno("criado_em")),
+    contar("cupom_resgates", (q) => q.gte("usado_em", ini).lt("usado_em", fim)),
+    buscar("cupom_resgates", "valor_venda", (q) => q.gte("usado_em", ini).lt("usado_em", fim).not("valor_venda", "is", null)),
+    contar("ofertas_relampago", noAno("criado_em")),
+    contar("avaliacoes", (q) => noAno("criado_em")(q).eq("status", "aprovado")),
+    buscar("enquetes", "opcoes, criada_em", (q) => q.gte("criada_em", ini).lt("criada_em", fim)),
+    Promise.all(MESES.map((_, m) => contar("page_views", (q) => q.eq("tipo", "entrada").gte("criado_em", mesIni(m)).lt("criado_em", mesFim(m))))),
+  ]);
+  const votos = enquetes ? enquetes.reduce((s, e) => s + (e.opcoes || []).reduce((t, o) => t + (Number(o.votos) || 0), 0), 0) : null;
+  return {
+    visitas, perfis, whatsapp, contatos, cuponsPegos, cuponsUsados, ofertas, avaliacoes, votos,
+    concursos: enquetes ? enquetes.length : null,
+    vendasCupom: usosValor ? usosValor.reduce((s, r) => s + (Number(r.valor_venda) || 0), 0) : null,
+    visitasMes: porMes.every((x) => x == null) ? [] : MESES.map((mes, i) => ({ mes, valor: porMes[i] || 0 })),
+  };
+}
 
 async function buscar(tabela, colunas, filtro) {
   if (!supabaseConfigurado) return [];
@@ -57,6 +95,22 @@ function secoesRelatorio(r, ano) {
       ] : []),
     ],
   }];
+  const m = r.mov || {};
+  if (m.visitas != null) secoes.push({
+    titulo: `Movimento no Conecta (${ano})`, aba: "Movimento", cor: [217, 119, 6], cabecalho: ["Indicador", "Valor"],
+    linhas: [
+      ["Acessos ao site", n(m.visitas)],
+      ["Visitas a perfis de empresas", n(m.perfis)],
+      ["Contatos pelo WhatsApp com empresas", n(m.whatsapp)],
+      ["Contatos no total (WhatsApp, Instagram, mapa, telefone...)", n(m.contatos)],
+      ["Cupons pegos / usados no caixa", `${n(m.cuponsPegos)} / ${n(m.cuponsUsados)}`],
+      ["Vendas registradas com cupom", m.vendasCupom == null ? "—" : moeda(m.vendasCupom)],
+      ["Ofertas relâmpago publicadas", n(m.ofertas)],
+      ["Concursos / votos", `${n(m.concursos)} / ${n(m.votos)}`],
+      ["Avaliações de empresas", n(m.avaliacoes)],
+    ],
+  });
+  if (m.visitasMes && m.visitasMes.length) secoes.push({ titulo: `Acessos ao site por mês (${ano})`, aba: "Acessos por mês", cor: [217, 119, 6], cabecalho: ["Mês", "Acessos"], linhas: m.visitasMes.map((x) => [x.mes, x.valor]) });
   if (r.segmentos.length) secoes.push({ titulo: "Empresas por segmento", aba: "Segmentos", cor: [10, 90, 168], cabecalho: ["Segmento", "Empresas"], linhas: r.segmentos.map((x) => [x.nome, x.valor]) });
   if (r.salaOk) secoes.push({ titulo: `Sala — atendimentos por mês (${ano})`, aba: "Sala por mês", cor: [241, 159, 116], cabecalho: ["Mês", "Atendimentos"], linhas: [...r.salaMes.map((x) => [x.mes, x.valor]), ["Total", r.salaTotal]] });
   if (r.fomentoOk) secoes.push({ titulo: `Fomento — propostas por situação (${ano})`, aba: "Fomento por situação", cor: [30, 142, 90], cabecalho: ["Situação", "Propostas"], linhas: r.porStatus.map((x) => [x.nome, x.valor]) });
@@ -103,6 +157,7 @@ export default function DesenvolvimentoEconomico() {
   const anoAtual = new Date().getFullYear();
   const [ano, setAno] = useState(anoAtual);
   const [d, setD] = useState(null);
+  const [mov, setMov] = useState(undefined); // undefined = carregando
 
   useEffect(() => {
     let vivo = true;
@@ -120,6 +175,8 @@ export default function DesenvolvimentoEconomico() {
     ]).then(([empresas, vagas, promocoes, salaAt, salaTot, salaPed, fomProp, fomInt]) => {
       if (vivo) setD({ empresas, vagas, promocoes, salaAt, salaTot, salaPed, fomProp, fomInt });
     });
+    setMov(undefined);
+    buscarMovimento(ano).then((m) => { if (vivo) setMov(m); }).catch(() => { if (vivo) setMov(null); });
     return () => { vivo = false; };
   }, [ano]);
 
@@ -156,8 +213,9 @@ export default function DesenvolvimentoEconomico() {
       fomentoOk: d.fomProp !== null, propostas: props.length, porStatus, concedidas: concedidas.length,
       valorConcedido: concedidas.reduce((s, p) => s + (Number(p.valor_concedido) || 0), 0),
       interesses: (d.fomInt || []).length, vindosDaSala,
+      mov: mov || null,
     };
-  }, [d, ano]);
+  }, [d, ano, mov]);
 
   return (
     <div>
@@ -187,6 +245,19 @@ export default function DesenvolvimentoEconomico() {
             {r.segmentos.length > 0 && (
               <Grafico titulo="Empresas por segmento" dados={r.segmentos} chave="nome" cor={AZUL} horizontal />
             )}
+          </Bloco>
+
+          <Bloco titulo="Movimento no Conecta" cor={COR_MOV} link="#/hoje" rotuloLink="Ver Hoje em Ivatuba">
+            {mov === undefined ? <p className="col-span-2 lg:col-span-3 font-body text-sm" style={{ color: MUTED }}>Contando visitas e contatos...</p>
+              : !mov || mov.visitas == null ? <SemAcesso /> : <>
+              <Cartao icon={Eye} cor={COR_MOV} n={mov.visitas} l={`Acessos ao site em ${ano}`} s={mov.perfis != null ? `${mov.perfis.toLocaleString("pt-BR")} visitas a perfis de empresas` : ""} />
+              <Cartao icon={MessageCircle} cor={COR_MOV} n={mov.whatsapp} l="Contatos pelo WhatsApp" s={mov.contatos != null ? `${mov.contatos.toLocaleString("pt-BR")} contatos no total` : ""} />
+              <Cartao icon={Ticket} cor={COR_MOV} n={mov.cuponsUsados} l="Cupons usados no caixa" s={`${mov.cuponsPegos == null ? "—" : mov.cuponsPegos.toLocaleString("pt-BR")} pegos${mov.vendasCupom ? ` · ${moeda(mov.vendasCupom)} em vendas` : ""}`} />
+              <Cartao icon={Zap} cor={COR_MOV} n={mov.ofertas} l="Ofertas relâmpago" />
+              <Cartao icon={Vote} cor={COR_MOV} n={mov.votos} l="Votos em concursos" s={mov.concursos != null ? `${mov.concursos} ${mov.concursos === 1 ? "concurso" : "concursos"}` : ""} />
+              <Cartao icon={Star} cor={COR_MOV} n={mov.avaliacoes} l="Avaliações de empresas" />
+              {mov.visitasMes.length > 0 && <Grafico titulo="Acessos ao site por mês" dados={mov.visitasMes} chave="mes" cor={COR_MOV} />}
+            </>}
           </Bloco>
 
           <Bloco titulo="Sala do Empreendedor" cor={COR_SALA} link="/sala/admin" rotuloLink="Abrir Sala">
