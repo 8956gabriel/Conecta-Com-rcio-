@@ -1,0 +1,65 @@
+// Placa para imprimir e colar na vitrine: "Vote nesta vitrine" + QR Code que
+// abre direto aquele comércio na votação (#/votacao-<id>/<posição>).
+import QRCode from "qrcode";
+
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+export const linkDoComercio = (eqId, idx) => `${window.location.origin}/#/votacao-${eqId}/${idx}`;
+
+export async function imprimirPlacas(eq, itens) {
+  // Abre a janela já no clique (senão o navegador bloqueia o pop-up)
+  const janela = window.open("", "_blank");
+  if (!janela) throw new Error("O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo.");
+  janela.document.write("<p style='font-family:sans-serif;padding:24px'>Gerando placas...</p>");
+  const origem = window.location.origin;
+  const paginas = await Promise.all(itens.map(async ({ o, idx }) => {
+    const url = linkDoComercio(eq.id, idx);
+    const qr = await QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0B1E4A", light: "#FFFFFF" } });
+    return `
+      <section class="placa">
+        <img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />
+        <p class="chamada">VOTE NESTA VITRINE!</p>
+        <h1>${esc(o.texto)}</h1>
+        ${o.titulo ? `<p class="titulo">“${esc(o.titulo)}”</p>` : ""}
+        <div class="qr"><img src="${qr}" alt="QR Code" /></div>
+        <ol>
+          <li>Aponte a câmera do celular para o código</li>
+          <li>Toque em <b>Escolher este comércio</b></li>
+          <li>Confirme o seu voto — sem cadastro, 1 voto por celular</li>
+        </ol>
+        ${eq.encerra_em ? `<p class="prazo">Votação até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}</p>` : ""}
+        <p class="rodape">Conecta Comércio · ${esc(origem.replace(/^https?:\/\//, ""))}<br/>Desenvolvedor: Gabriel Oliveira</p>
+      </section>`;
+  }));
+  janela.document.open();
+  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />
+<title>Placas — ${esc(eq.pergunta)}</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, Arial, sans-serif; background: #ddd; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .placa { width: 210mm; height: 297mm; margin: 0 auto 8mm; padding: 14mm 16mm; text-align: center; color: #FBF3E0;
+    background: radial-gradient(ellipse at top, #13306E 0%, #0B1E4A 60%, #081536 100%); display: flex; flex-direction: column; align-items: center;
+    page-break-after: always; break-after: page; border: 3mm solid #E3C27A; }
+  .logo { width: 70mm; }
+  .chamada { margin: 4mm 0 0; font-weight: 900; letter-spacing: .08em; font-size: 15pt; color: #E3C27A; }
+  h1 { margin: 3mm 0 0; font-size: 32pt; line-height: 1.1; color: #FBF3E0; }
+  .titulo { margin: 2mm 0 0; font-size: 14pt; font-style: italic; color: rgba(251,243,224,.85); }
+  .qr { margin: 7mm 0 5mm; background: #fff; padding: 6mm; border-radius: 6mm; box-shadow: 0 0 0 2mm #E3C27A; }
+  .qr img { width: 105mm; height: 105mm; display: block; }
+  ol { text-align: left; font-size: 13pt; line-height: 1.6; margin: 0; padding-left: 7mm; }
+  .prazo { margin: 4mm 0 0; font-weight: 800; color: #E3C27A; font-size: 13pt; }
+  .rodape { margin-top: auto; font-size: 9pt; color: rgba(251,243,224,.65); }
+  .barra { position: sticky; top: 0; background: #0B1E4A; color: #fff; padding: 10px; text-align: center; font-size: 14px; }
+  .barra button { font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 8px; border: 0; background: #E3C27A; color: #0B1E4A; cursor: pointer; }
+  @media print { body { background: #fff; } .placa { margin: 0; } .barra { display: none; } }
+</style></head><body>
+<div class="barra">${itens.length} ${itens.length === 1 ? "placa" : "placas"} · tamanho A4 &nbsp; <button onclick="window.print()">🖨 Imprimir / salvar em PDF</button></div>
+${paginas.join("")}
+<script>
+  Promise.all([...document.images].map(function (i) { return i.complete ? 0 : new Promise(function (r) { i.onload = i.onerror = r; }); }))
+    .then(function () { setTimeout(function () { window.print(); }, 300); });
+</script>
+</body></html>`);
+  janela.document.close();
+}

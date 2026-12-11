@@ -15704,10 +15704,23 @@ function PaginaVotacao() {
   }, []);
 
   // Link direto: #/votacao-<id> abre já aquela votação
+  // Link direto: #/votacao-<id> abre a votação; #/votacao-<id>/<n> (placa com
+  // QR Code na vitrine) abre já o comércio n em tela cheia.
+  const comercioDoLink = useRef(null);
   useEffect(() => {
     const h = window.location.hash;
-    if (h.startsWith("#/votacao-")) setAberta(h.replace("#/votacao-", ""));
+    if (!h.startsWith("#/votacao-")) return;
+    const [id, n] = h.replace("#/votacao-", "").split(/[/?]/);
+    setAberta(id);
+    if (n !== undefined && /^\d+$/.test(n)) comercioDoLink.current = { eqId: id, idx: Number(n) };
   }, []);
+  useEffect(() => {
+    const alvo = comercioDoLink.current;
+    if (!alvo || !lista) return;
+    const eq = lista.find((x) => x.id === alvo.eqId);
+    comercioDoLink.current = null;
+    if (eq?.opcoes?.[alvo.idx] && !eq.opcoes[alvo.idx].oculta) setDetalhe(alvo);
+  }, [lista]);
 
   const encerrada = (eq) => !eq.ativa || (eq.encerra_em && new Date(eq.encerra_em) < new Date());
 

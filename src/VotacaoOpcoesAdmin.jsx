@@ -5,7 +5,8 @@
 // votos dos outros; dá pra restaurar em "Excluídos".
 // =============================================================================
 import React, { useState } from "react";
-import { Pencil, Trash2, RotateCcw, Camera, X } from "lucide-react";
+import { Pencil, Trash2, RotateCcw, Camera, X, QrCode, Copy } from "lucide-react";
+import { imprimirPlacas, linkDoComercio } from "./placaVotacao";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
 import { imagemCompativel } from "./shared/imagemCompativel";
 
@@ -94,10 +95,22 @@ export default function VotacaoOpcoesAdmin({ eq, onAtualizar, notificar = () => 
     if (await executar(idx, "restaurar")) notificar(`${nome} voltou para a votação.`);
   };
 
+  const placas = async (itens) => {
+    try { await imprimirPlacas(eq, itens); } catch (err) { notificar(err.message || "Não consegui gerar as placas.", "erro"); }
+  };
+
   const campo = "font-body text-sm border rounded-lg px-3 py-2 outline-none w-full bg-white";
 
   return (
     <div>
+      {visiveis.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <button type="button" onClick={() => placas(visiveis)} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-lg text-white flex items-center gap-1.5" style={{ background: cor }}>
+            <QrCode size={13} /> Imprimir placas com QR Code (todos)
+          </button>
+          <span className="font-body text-[11px]" style={{ color: "#66768A" }}>Uma folha A4 por comércio, para colar na vitrine. O QR abre direto o comércio na votação.</span>
+        </div>
+      )}
       {visiveis.length === 0 && <p className="font-body text-xs" style={{ color: "#66768A" }}>Nenhum comércio nesta votação ainda.</p>}
       <div className="grid sm:grid-cols-2 gap-3">
         {visiveis.map(({ o, idx }) => {
@@ -148,7 +161,9 @@ export default function VotacaoOpcoesAdmin({ eq, onAtualizar, notificar = () => 
                   </div>
                   <span className="font-body text-[11px] font-semibold shrink-0" style={{ color: "#425A70" }}>{o.votos || 0} · {pct}%</span>
                 </div>
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <button type="button" onClick={() => placas([{ o, idx }])} title="Placa com QR Code para a vitrine" className="font-body text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#425A70" }}><QrCode size={11} /> Placa</button>
+                  <button type="button" onClick={() => { navigator.clipboard?.writeText(linkDoComercio(eq.id, idx)); notificar(`Link do ${o.texto} copiado.`); }} title="Link direto deste comércio na votação" className="font-body text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#425A70" }}><Copy size={11} /> Link</button>
                   <button type="button" onClick={() => abrirEdicao(idx)} disabled={salvando} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: cor }}><Pencil size={11} /> Editar</button>
                   {confirmando === idx ? (
                     <span className="flex items-center gap-1">
