@@ -4901,13 +4901,14 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   // Enquetes — cadastro real (pergunta + opções) e encerrar/reabrir.
   // -------------------------------------------------------------------------
   const [enquetesAdmin, setEnquetesAdmin] = useState(null);
-  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false };
+  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "" };
   const [confirmandoZerar, setConfirmandoZerar] = useState(null);
   const [novaEnquete, setNovaEnquete] = useState(ENQUETE_VAZIA);
   const [enviandoFotoOpcao, setEnviandoFotoOpcao] = useState(null);
   const [comercianteParaOpcao, setComercianteParaOpcao] = useState("");
   const mudarOpcao = (i, campo, valor) => setNovaEnquete((v) => ({ ...v, opcoes: v.opcoes.map((o, j) => (j === i ? { ...o, [campo]: valor } : o)) }));
   const [editandoEnqueteId, setEditandoEnqueteId] = useState(null);
+  const [darLargadaId, setDarLargadaId] = useState(null);
   const enviarFotoOpcao = (i, e, tipo = "foto") => {
     const arquivo = e.target.files?.[0];
     e.target.value = "";
@@ -4936,6 +4937,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       encerra_em: eq.encerra_em ? new Date(eq.encerra_em).toISOString().slice(0, 10) : "",
       mostrar_resultado: !!eq.mostrar_resultado,
       recebe_iluminado: !!eq.recebe_iluminado,
+      ...largadaParaForm(eq.inicia_em),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -4950,6 +4952,9 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       raio_km: eq.raio_km ?? 12,
       encerra_em: "",
       mostrar_resultado: false,
+      recebe_iluminado: false,
+      largada: "aguardar",
+      inicia_em: "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
     notificar("Copiado para o formulário. Ajuste e clique em Publicar votação.");
@@ -4977,6 +4982,19 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
     if (error) { notificar(/column|schema cache/i.test(error.message) ? "Falta rodar o arquivo supabase-votacao-resultado-admin.sql no Supabase." : error.message, "erro"); return; }
     setEnquetesAdmin((atual) => (atual ?? []).map((x) => (x.id === eq.id ? { ...x, mostrar_resultado: valor } : x)));
     notificar(valor ? "Resultado liberado para o público." : "Resultado escondido. Só o admin vê.");
+  };
+  // Largada: abre a votação na hora (ou volta para "aguardando largada")
+  const mudarLargada = async (eq, iniciaEm) => {
+    setDarLargadaId(null);
+    if (!supabaseConfigurado || String(eq.id).startsWith("demo-")) {
+      setEnquetesAdmin((atual) => (atual ?? listaEnquetes).map((x) => (x.id === eq.id ? { ...x, inicia_em: iniciaEm, ativa: true } : x)));
+      notificar(iniciaEm ? "Votação voltou para “aguardando largada”." : "🏁 Largada dada! A votação está aberta.");
+      return;
+    }
+    const { data, error } = await supabase.from("enquetes").update({ inicia_em: iniciaEm, ativa: true }).eq("id", eq.id).select().single();
+    if (error) { notificar(/inicia_em|column|schema cache/i.test(error.message) ? "Falta rodar o arquivo supabase-votacao-largada.sql no Supabase (SQL Editor)." : error.message, "erro"); return; }
+    setEnquetesAdmin((atual) => (atual ?? []).map((x) => (x.id === eq.id ? data : x)));
+    notificar(iniciaEm ? "Votação voltou para “aguardando largada”. O público vê as vitrines, mas ainda não vota." : "🏁 Largada dada! A votação está aberta ao público.");
   };
   const cancelarEdicaoEnquete = () => { setEditandoEnqueteId(null); setNovaEnquete(ENQUETE_VAZIA); setStatusEnquete(""); };
   const adicionarComercianteNaEnquete = (id) => {
@@ -5035,7 +5053,9 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       encerra_em: novaEnquete.encerra_em ? new Date(`${novaEnquete.encerra_em}T23:59:59`).toISOString() : null,
       mostrar_resultado: !!novaEnquete.mostrar_resultado,
       recebe_iluminado: !!novaEnquete.recebe_iluminado,
+      inicia_em: largadaParaBanco(novaEnquete),
     };
+    if (novaEnquete.largada === "agendar" && !novaEnquete.inicia_em) { setStatusEnquete("Escolha a data e a hora da largada."); return; }
     if (!supabaseConfigurado || String(editandoEnqueteId || "").startsWith("demo-")) {
       if (editandoEnqueteId) setEnquetesAdmin((atual) => (atual ?? listaEnquetes).map((x) => (x.id === editandoEnqueteId ? { ...x, ...registro } : x)));
       else setEnquetesAdmin((atual) => [{ id: `demo-${Date.now()}`, ativa: true, ...registro }, ...(atual ?? listaEnquetes)]);
@@ -5054,6 +5074,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         // Inscrições do Comércio Iluminado que chegaram enquanto editava: mantém
         registro.opcoes = [...registro.opcoes, ...(atual?.opcoes || []).slice(novaEnquete.opcoes.filter((o) => o.existente).length)];
         const { data, error } = await supabase.from("enquetes").update(registro).eq("id", editandoEnqueteId).select().single();
+        if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
         if (error && /column|schema cache/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-resultado-admin.sql no SQL Editor do Supabase.");
         if (error) throw error;
         setEnquetesAdmin((lista) => (lista ?? []).map((x) => (x.id === data.id ? data : x)));
@@ -5063,6 +5084,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         return;
       }
       let { data, error } = await supabase.from("enquetes").insert({ ...registro, ativa: true }).select().single();
+      if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
       if (error && /column|schema cache/i.test(error.message || "")) {
         throw new Error("Falta rodar no Supabase (SQL Editor) os arquivos supabase-votacao-publica.sql e supabase-votacao-resultado-admin.sql.");
       }
@@ -8407,7 +8429,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
               </div>
             </div>
 
-            <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} notificar={notificar} cor={C.blue} linha={C.line} />
+            <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} empresas={listaEmpresas.filter((x) => x.status !== "rejeitada" && x.status !== "recusada" && !String(x.id).startsWith("demo-"))} notificar={notificar} cor={C.blue} linha={C.line} />
 
             <form ref={formEnqueteRef} onSubmit={publicarEnquete} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-2xl mb-6 scroll-mt-20" style={{ borderColor: C.line }}>
               <div className="flex items-center justify-between gap-2">
@@ -8473,6 +8495,18 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                     <input type="date" value={novaEnquete.encerra_em} onChange={(e) => setNovaEnquete((v) => ({ ...v, encerra_em: e.target.value }))} className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none" style={{ borderColor: C.line }} />
                   </label>
                 </div>
+                <div className="rounded-lg p-3 flex flex-col gap-2" style={{ background: C.blueTint2 }}>
+                  <p className="font-body text-sm font-bold" style={{ color: C.ink }}>🏁 Largada da votação</p>
+                  {[["agora", "Abrir para votar assim que salvar"], ["aguardar", "Aguardar — eu dou a largada pelo painel"], ["agendar", "Agendar dia e hora da largada"]].map(([v, rot]) => (
+                    <label key={v} className="flex items-center gap-2 font-body text-sm" style={{ color: "#425A70" }}>
+                      <input type="radio" name="largada" checked={novaEnquete.largada === v} onChange={() => setNovaEnquete((x) => ({ ...x, largada: v }))} /> {rot}
+                    </label>
+                  ))}
+                  {novaEnquete.largada === "agendar" && (
+                    <input type="datetime-local" value={novaEnquete.inicia_em} onChange={(e) => setNovaEnquete((v) => ({ ...v, inicia_em: e.target.value }))} className="font-body text-sm border rounded-lg px-3 py-2 outline-none bg-white max-w-xs" style={{ borderColor: C.line }} />
+                  )}
+                  <p className="font-body text-[11px]" style={{ color: "#66768A" }}>Antes da largada o público já vê os comércios (e as inscrições continuam entrando), mas o botão de votar fica travado.</p>
+                </div>
                 <label className="flex items-start gap-2 font-body text-sm" style={{ color: C.ink }}>
                   <input type="checkbox" className="mt-1" checked={!!novaEnquete.mostrar_resultado} onChange={(e) => setNovaEnquete((v) => ({ ...v, mostrar_resultado: e.target.checked }))} />
                   <span><strong>Mostrar resultado ao público</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Desmarcado: só o admin vê os votos (dá pra liberar depois, na lista abaixo)</span></span>
@@ -8505,10 +8539,26 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full"
-                          style={{ background: eq.ativa ? "#E7F6EE" : C.blueTint, color: eq.ativa ? "#1E8E5A" : "#66768A" }}>
-                          {eq.ativa ? "Ativa" : "Encerrada"}
-                        </span>
+                        {(() => {
+                          const antes = eq.ativa && largadaPendente(eq);
+                          return (
+                            <span className="font-body text-[10px] font-bold px-2 py-1 rounded-full"
+                              style={{ background: antes ? "#FFF4E0" : eq.ativa ? "#E7F6EE" : C.blueTint, color: antes ? "#8A5A12" : eq.ativa ? "#1E8E5A" : "#66768A" }}>
+                              {antes ? (aguardandoLargada(eq) ? "⏳ Aguardando largada" : `⏳ Largada ${textoLargada(eq.inicia_em)}`) : eq.ativa ? "Votação aberta" : "Encerrada"}
+                            </span>
+                          );
+                        })()}
+                        {eq.ativa && largadaPendente(eq) && (darLargadaId === eq.id ? (
+                          <span className="flex items-center gap-1">
+                            <button onClick={() => mudarLargada(eq, null)} className="font-body text-[11px] font-bold px-2 py-1 rounded-lg text-white" style={{ background: "#1E8E5A" }}>Sim, abrir agora</button>
+                            <button onClick={() => setDarLargadaId(null)} className="font-body text-[11px] font-bold px-2 py-1 rounded-lg border" style={{ borderColor: C.line, color: "#425A70" }}>Não</button>
+                          </span>
+                        ) : (
+                          <button onClick={() => setDarLargadaId(eq.id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-lg text-white" style={{ background: "#1E8E5A" }}>🏁 Dar a largada</button>
+                        ))}
+                        {eq.ativa && !largadaPendente(eq) && (
+                          <button onClick={() => mudarLargada(eq, LARGADA_AGUARDANDO)} title="Trava os votos de novo até você dar a largada" className="font-body text-[11px] font-bold px-2 py-1 rounded-lg border" style={{ borderColor: C.line, color: "#8A5A12" }}>⏸ Pausar</button>
+                        )}
                         <button onClick={() => alternarResultadoPublico(eq)} title="Quem pode ver o resultado" className="font-body text-[11px] font-bold px-2 py-1 rounded-lg border" style={{ borderColor: eq.mostrar_resultado ? "#1E8E5A" : C.line, color: eq.mostrar_resultado ? "#1E8E5A" : "#425A70" }}>
                           {eq.mostrar_resultado ? "👁 Resultado público" : "🔒 Resultado só admin"}
                         </button>
@@ -15453,6 +15503,35 @@ function pegarLocalizacao() {
   });
 }
 
+// -----------------------------------------------------------------------------
+// Largada da votação (campo enquetes.inicia_em — ver supabase-votacao-largada.sql)
+//   null → já aberta · data → abre nessa hora · ano 2100+ → aguardando o admin
+// -----------------------------------------------------------------------------
+const LARGADA_AGUARDANDO = "2100-01-01T00:00:00Z";
+const aguardandoLargada = (eq) => !!eq?.inicia_em && new Date(eq.inicia_em).getUTCFullYear() >= 2100;
+const largadaPendente = (eq) => !!eq?.inicia_em && new Date(eq.inicia_em) > new Date();
+const textoLargada = (iso) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+};
+const faltaParaLargada = (iso) => {
+  const min = Math.max(0, Math.ceil((new Date(iso) - new Date()) / 60000));
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+  return [d && `${d} ${d === 1 ? "dia" : "dias"}`, h && `${h}h`, (!d && m) && `${m} min`].filter(Boolean).join(" ") || "menos de 1 min";
+};
+function largadaParaForm(iniciaEm) {
+  if (!iniciaEm || new Date(iniciaEm) <= new Date()) return { largada: "agora", inicia_em: "" };
+  if (new Date(iniciaEm).getUTCFullYear() >= 2100) return { largada: "aguardar", inicia_em: "" };
+  const d = new Date(iniciaEm);
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return { largada: "agendar", inicia_em: local };
+}
+function largadaParaBanco(f) {
+  if (f.largada === "aguardar") return LARGADA_AGUARDANDO;
+  if (f.largada === "agendar" && f.inicia_em) return new Date(f.inicia_em).toISOString();
+  return null;
+}
+
 function PaginaVotacao() {
   const { nomeCidade, nomeCidadeUF } = useCidade();
   const [lista, setLista] = useState(null);
@@ -15552,8 +15631,10 @@ function PaginaVotacao() {
 
   const Cartao = ({ eq }) => {
     const fim = encerrada(eq);
+    const antesDaLargada = !fim && largadaPendente(eq);
     const votou = meusVotos[eq.id] !== undefined;
     const mostrarResultado = fim || votou; // não deixa mais escolher
+    const travada = mostrarResultado || antesDaLargada;
     const verNumeros = mostrarResultado && !!eq.mostrar_resultado; // contagem só se o admin liberou
     const total = (eq.opcoes || []).reduce((s, o) => s + (o.votos || 0), 0);
     const semOpcoes = !(eq.opcoes || []).some((o) => !o.oculta);
@@ -15567,7 +15648,7 @@ function PaginaVotacao() {
           <div className="absolute -right-6 -top-6 w-32 h-32 rounded-full opacity-25" style={{ background: NATAL.ouro, filter: "blur(30px)" }} />
           <span className="absolute right-4 top-3 text-2xl opacity-80 select-none" aria-hidden>✨</span>
           <span className="font-body text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style={{ background: fim ? "rgba(255,255,255,.15)" : NATAL.ouro, color: fim ? "#fff" : NATAL.navy }}>
-            {fim ? (eq.mostrar_resultado ? "Encerrada · resultado final" : "Encerrada") : "Votação aberta"}
+            {fim ? (eq.mostrar_resultado ? "Encerrada · resultado final" : "Encerrada") : antesDaLargada ? "Em breve · aguardando a largada" : "Votação aberta"}
           </span>
           <h3 className="font-display text-xl md:text-2xl font-extrabold mt-3 relative" style={{ color: NATAL.creme }}>{eq.pergunta}</h3>
           {eq.descricao && <p className="font-body text-sm text-white/80 mt-1.5 relative">{eq.descricao}</p>}
@@ -15580,6 +15661,14 @@ function PaginaVotacao() {
         </div>
 
         <div className="p-4 md:p-5">
+          {antesDaLargada && (
+            <div className="rounded-2xl px-4 py-3.5 mb-4 text-center" style={{ background: "linear-gradient(135deg,#FFF4E0,#FDF0D2)", border: `1px dashed ${NATAL.ouroForte}` }}>
+              <p className="font-display text-base font-extrabold" style={{ color: NATAL.navy }}>🏁 A votação ainda não começou</p>
+              <p className="font-body text-sm mt-0.5" style={{ color: "#5A3A12" }}>
+                {aguardandoLargada(eq) ? "A largada será anunciada em breve. Conheça os comércios participantes e volte para votar!" : <>Largada <strong>{textoLargada(eq.inicia_em)}</strong> · faltam {faltaParaLargada(eq.inicia_em)}</>}
+              </p>
+            </div>
+          )}
           {votou && !fim && (
             <div className="rounded-xl px-3 py-2.5 mb-4" style={{ background: "#E7F6EE" }}>
               <p className="font-body text-sm font-semibold flex items-center gap-1.5" style={{ color: "#1E8E5A" }}>
@@ -15602,11 +15691,11 @@ function PaginaVotacao() {
               const chaveHist = `${eq.id}-${i}`;
               const histAberta = !!historiaAberta[chaveHist];
               const legendaLonga = (o.legenda || "").length > 160;
-              const escolher = () => { if (!mostrarResultado) setEscolha((v) => ({ ...v, [eq.id]: i })); };
+              const escolher = () => { if (!travada) setEscolha((v) => ({ ...v, [eq.id]: i })); };
               return (
                 <div key={i} role="button" tabIndex={0} onClick={escolher} onKeyDown={(e) => { if (e.key === "Enter") escolher(); }}
                   className="text-left rounded-2xl border-2 overflow-hidden transition-all relative flex flex-col"
-                  style={{ borderColor: selecionada || meu ? NATAL.ouroForte : C.line, background: selecionada ? "#FFF9EC" : "#fff", cursor: mostrarResultado ? "default" : "pointer", boxShadow: selecionada ? "0 10px 28px rgba(201,154,61,.35)" : "none", transform: selecionada ? "translateY(-2px)" : "none" }}>
+                  style={{ borderColor: selecionada || meu ? NATAL.ouroForte : C.line, background: selecionada ? "#FFF9EC" : "#fff", cursor: travada ? "default" : "pointer", boxShadow: selecionada ? "0 10px 28px rgba(201,154,61,.35)" : "none", transform: selecionada ? "translateY(-2px)" : "none" }}>
                   {(temFoto || temVideo) && (
                     <div className={`${rico ? "aspect-video" : "aspect-[4/3]"} w-full relative`} style={{ background: C.blueTint }}>
                       {o.video_url ? (
@@ -15620,7 +15709,7 @@ function PaginaVotacao() {
                   )}
                   <div className="p-3 flex flex-col flex-1">
                     <div className="flex items-start gap-2">
-                      {!mostrarResultado && (
+                      {!travada && (
                         <span className="mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center" style={{ borderColor: selecionada ? NATAL.ouroForte : "#B8C7D6" }}>
                           {selecionada && <span className="w-2 h-2 rounded-full" style={{ background: NATAL.ouroForte }} />}
                         </span>
@@ -15678,7 +15767,7 @@ function PaginaVotacao() {
               <a href="#/iluminado" className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>É lojista? Inscreva o seu comércio</a>
             </div>
           )}
-          {!mostrarResultado && !semOpcoes && (
+          {!travada && !semOpcoes && (
             <div className={rico ? "mt-4 sticky bottom-3 z-10 rounded-2xl p-2 -mx-2" : "mt-4"} style={rico ? { background: "rgba(255,255,255,.92)", backdropFilter: "blur(8px)" } : undefined}>
               {erros[eq.id] && <p className="font-body text-xs mb-2" style={{ color: "#B4462F" }}>{erros[eq.id]}</p>}
               <button onClick={() => votar(eq)} disabled={votando === eq.id}
