@@ -37,6 +37,7 @@ import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio,
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
+import HojeEmIvatuba, { AdminPlantao } from "./HojeEmIvatuba.jsx";
 import RelatorioComerciante, { JanelaRelatorioComerciante } from "./RelatorioComerciante.jsx";
 import { imagemCompativel } from "./shared/imagemCompativel";
 import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, LogosRealizacao, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
@@ -8179,6 +8180,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         {tab === "utilidade" && (
           <div>
             <SectionHeader eyebrow="Dia a dia" title="Utilidade pública" sub="Telefones úteis, ônibus e órgãos públicos, pra ajudar o morador" />
+            <AdminPlantao notificar={notificar} cor={C.blue} linha={C.line} />
             <label className="font-body text-xs font-semibold flex items-center gap-2 w-fit cursor-pointer mb-6" style={{ color: "#425A70" }}>
               <input type="checkbox" checked={!!siteConfigAdmin?.utilidade_ativo} onChange={(e) => { setSiteConfigAdmin((v) => ({ ...v, utilidade_ativo: e.target.checked })); }} />
               Mostrar a aba Utilidade pública no menu do site
@@ -15421,7 +15423,7 @@ function AcessoRestrito({ tipo, onEntrar }) {
 // "/" ou "#/", sem nenhum cadastro. A rota e refletida na URL (hash), entao
 // esses links podem ser copiados e compartilhados de verdade.
 // ---------------------------------------------------------------------------
-const ROTA_HASH = { site: "#/", conta: "#/entrar", admin: "#/admin", empresario: "#/empresa", prestador: "#/prestador", estatisticas: "#/estatisticas", turismo: "#/turismo", mural: "#/mural", votacao: "#/votacao", iluminado: "#/iluminado", termos: "#/termos", privacidade: "#/privacidade", utilidade: "#/utilidade", ouvidoria: "#/ouvidoria", classificados: "#/classificados", fomento: "#/fomento", "fomento-admin": "#/fomento-admin", "fomento-agente": "#/fomento-agente", sala: "#/sala", "sala-agente": "#/sala-agente", "sala-admin": "#/sala-admin", acesso: "#/acesso", portal: "#/portal" };
+const ROTA_HASH = { site: "#/", conta: "#/entrar", admin: "#/admin", empresario: "#/empresa", prestador: "#/prestador", estatisticas: "#/estatisticas", turismo: "#/turismo", mural: "#/mural", votacao: "#/votacao", hoje: "#/hoje", iluminado: "#/iluminado", termos: "#/termos", privacidade: "#/privacidade", utilidade: "#/utilidade", ouvidoria: "#/ouvidoria", classificados: "#/classificados", fomento: "#/fomento", "fomento-admin": "#/fomento-admin", "fomento-agente": "#/fomento-agente", sala: "#/sala", "sala-agente": "#/sala-agente", "sala-admin": "#/sala-admin", acesso: "#/acesso", portal: "#/portal" };
 
 function modoDaHash(hash) {
   const h = (hash || "").toLowerCase();
@@ -15437,6 +15439,7 @@ function modoDaHash(hash) {
   if (h.startsWith("#/portal")) return "portal";
   if (h.startsWith("#/estatisticas") || h.startsWith("#/numeros")) return "estatisticas";
   if (h.startsWith("#/turismo")) return "turismo";
+  if (h.startsWith("#/hoje")) return "hoje";
   if (h.startsWith("#/mural")) return "mural";
   if (h.startsWith("#/iluminado") || h.startsWith("#/inscricao")) return "iluminado";
   if (h.startsWith("#/votacao") || h.startsWith("#/votar")) return "votacao";
@@ -17150,6 +17153,7 @@ const SECOES_HOME = [
 
 const MODULOS_PUBLICOS = [
   { id: "turismo", chave: "turismo_ativo", nome: "Turismo", descricao: "Pontos turísticos, roteiros e história da cidade" },
+  { id: "hoje", vis: true, nome: "Hoje em Ivatuba", descricao: "Tempo, plantão, eventos, abertos agora, promoções e vagas do dia" },
   { id: "votacao", vis: true, nome: "Votação", descricao: "Enquetes abertas à população (botão no topo e página)" },
   { id: "fomento", vis: true, nome: "Fomento Paraná", descricao: "Botão no topo e página pública da Fomento" },
   { id: "sala", vis: true, nome: "Sala do Empreendedor", descricao: "Botão no topo e página pública da Sala" },
@@ -17272,6 +17276,7 @@ export default function ConectaComercio() {
 
   const modos = [
     { id: "site", label: "Site", icon: Store },
+    { id: "hoje", label: "Hoje", icon: CalendarDays, oculto: !visivelNoSite(siteConfig, "hoje") },
     { id: "turismo", label: "Turismo", icon: MapPinned, oculto: !siteConfig?.turismo_ativo }, // fora do menu quando desligado; link direto decide em ModuloProtegido
     { id: "votacao", label: "Votação", icon: Vote, oculto: !visivelNoSite(siteConfig, "votacao") },
     { id: "mural", label: "Mural", icon: Users, oculto: !siteConfig?.mural_ativo }, // fora do menu quando desligado; link direto decide em ModuloProtegido
@@ -17448,6 +17453,7 @@ export default function ConectaComercio() {
       <div key={modo} className="page-transition">
       {modo === "site" && <SiteHome onAuth={(aba) => { setAbaConta(aba); setDestinoPosLogin(null); setModo("conta"); }} logoUrl={siteConfig?.logo_url} frase={siteConfig?.frase} siteConfig={siteConfig} sessao={sessao} perfil={perfil} irParaModo={setModo} />}
       {modo === "estatisticas" && <ModuloProtegido id="estatisticas" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><EstatisticasPublicas /></ModuloProtegido>}
+      {modo === "hoje" && <ModuloProtegido id="hoje" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><HojeEmIvatuba estaAberta={estaAbertaAgora} nomeCidade={siteConfig?.nome_cidade || "Ivatuba"} /></ModuloProtegido>}
       {modo === "turismo" && <ModuloProtegido id="turismo" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaTurismo siteConfig={siteConfig} /></ModuloProtegido>}
       {modo === "mural" && <ModuloProtegido id="mural" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaMural perfil={perfil} /></ModuloProtegido>}
       {modo === "iluminado" && <PaginaInscricaoIluminado />}
