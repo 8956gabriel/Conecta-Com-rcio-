@@ -7,6 +7,7 @@
 // =============================================================================
 import React, { useEffect, useState } from "react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
+import { OfertasRelampagoVitrine } from "./OfertasRelampago.jsx";
 
 const AZUL = "var(--cor-principal, #165D99)";
 const TINTA = "#243447";
@@ -122,6 +123,8 @@ export default function HojeEmIvatuba({ estaAberta = () => null, nomeCidade = "I
           </div>
         )}
       </div>
+
+      <div className="mt-5"><OfertasRelampagoVitrine compacto /></div>
 
       <div className="grid md:grid-cols-2 gap-4 mt-5">
         {/* Farmácia de plantão */}
