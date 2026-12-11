@@ -37,6 +37,7 @@ import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio,
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
+import { PegarCupom, PaginaCupom, ValidarCupomCaixa } from "./CupomQR.jsx";
 import { OfertasRelampagoVitrine, PainelOfertasRelampago, AdminOfertasRelampago } from "./OfertasRelampago.jsx";
 import HojeEmIvatuba, { AdminPlantao } from "./HojeEmIvatuba.jsx";
 import RelatorioComerciante, { JanelaRelatorioComerciante } from "./RelatorioComerciante.jsx";
@@ -1149,28 +1150,7 @@ function ModalPerfilEmpresa({ empresa, onFechar }) {
           {cupons && cupons.length > 0 && (
             <div className="flex flex-col gap-2">
               <p className="font-display font-bold text-sm" style={{ color: C.ink }}>Cupons de desconto</p>
-              {cupons.map((c) => (
-                <div key={c.id} className="rounded-xl border p-3" style={{ borderColor: C.amber, background: "#FFF9EE" }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="font-body text-xs font-bold" style={{ color: "#8A5A12" }}>{c.titulo}</p>
-                      {c.descricao && <p className="font-body text-[11px] mt-0.5" style={{ color: "#8A5A12" }}>{c.descricao}</p>}
-                    </div>
-                    {!cupomRevelado[c.id] ? (
-                      <button onClick={() => setCupomRevelado((r) => ({ ...r, [c.id]: true }))} className="font-body text-[11px] font-bold rounded-lg px-3 py-1.5 shrink-0" style={{ background: C.amber, color: C.blueDeep }}>
-                        Ver cupom
-                      </button>
-                    ) : (
-                      <span className="font-body text-xs font-extrabold px-2.5 py-1.5 rounded-lg shrink-0" style={{ background: "#fff", color: "#8A5A12", border: "1px dashed #E8A23D" }}>
-                        {c.codigo}
-                      </span>
-                    )}
-                  </div>
-                  {cupomRevelado[c.id] && (
-                    <p className="font-body text-[10px] mt-1.5" style={{ color: "#8A5A12" }}>Mostre esse código na loja pra resgatar.{c.validade && ` Válido até ${c.validade.split("-").reverse().join("/")}.`}</p>
-                  )}
-                </div>
-              ))}
+              {cupons.map((c) => <PegarCupom key={c.id} cupom={c} empresaNome={empresa.nome} idAparelho={idDoAparelho} />)}
             </div>
           )}
 
@@ -10866,7 +10846,8 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
 
         {tab === "cupons" && (
           <div>
-            <SectionHeader eyebrow="Fidelização" title="Cupons de desconto" sub="Cliente mostra o código na loja — você confere e clica em '+1 resgate'" />
+            <SectionHeader eyebrow="Fidelização" title="Cupons de desconto" sub="O cliente pega o cupom no seu perfil e ganha um QR Code só dele — você valida no caixa" />
+            <ValidarCupomCaixa empresaId={empresaId} />
             <form onSubmit={(e) => criarCupom(e, empresaId)} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-md mb-6" style={{ borderColor: C.line }}>
               <input value={novoCupom.titulo} onChange={(e) => setNovoCupom((v) => ({ ...v, titulo: e.target.value }))} placeholder="Título (ex: 10% na primeira compra)"
                 className="font-body text-sm border rounded-lg px-3 py-2.5 outline-none" style={{ borderColor: C.line }} />
@@ -15502,6 +15483,7 @@ function modoDaHash(hash) {
   if (h.startsWith("#/estatisticas") || h.startsWith("#/numeros")) return "estatisticas";
   if (h.startsWith("#/turismo")) return "turismo";
   if (h.startsWith("#/hoje")) return "hoje";
+  if (h.startsWith("#/cupom-")) return "cupom";
   if (h.startsWith("#/mural")) return "mural";
   if (h.startsWith("#/iluminado") || h.startsWith("#/inscricao")) return "iluminado";
   if (h.startsWith("#/votacao") || h.startsWith("#/votar")) return "votacao";
@@ -17438,6 +17420,7 @@ export default function ConectaComercio() {
     if (window.location.hash.startsWith("#/credencial-")) return; // link de credencial digital — não mexe na URL
     if (window.location.hash.startsWith("#/votacao-")) return; // link direto de uma votação
     if (window.location.hash.startsWith("#/inscricao-")) return; // inscrição de uma votação interna
+    if (window.location.hash.startsWith("#/cupom-")) return; // cupom com QR Code
     if (window.location.hash.startsWith("#/sso-fomento")) return; // login único → site da Fomento
     if (/access_token|type=recovery|error_description/.test(window.location.hash)) return; // link do e-mail de recuperação — o Supabase lê e limpa
     const alvo = ROTA_HASH[modo] || "#/";
@@ -17518,6 +17501,7 @@ export default function ConectaComercio() {
       <div key={modo} className="page-transition">
       {modo === "site" && <SiteHome onAuth={(aba) => { setAbaConta(aba); setDestinoPosLogin(null); setModo("conta"); }} logoUrl={siteConfig?.logo_url} frase={siteConfig?.frase} siteConfig={siteConfig} sessao={sessao} perfil={perfil} irParaModo={setModo} />}
       {modo === "estatisticas" && <ModuloProtegido id="estatisticas" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><EstatisticasPublicas /></ModuloProtegido>}
+      {modo === "cupom" && <PaginaCupom key={window.location.hash} />}
       {modo === "hoje" && <ModuloProtegido id="hoje" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><HojeEmIvatuba estaAberta={estaAbertaAgora} nomeCidade={siteConfig?.nome_cidade || "Ivatuba"} /></ModuloProtegido>}
       {modo === "turismo" && <ModuloProtegido id="turismo" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaTurismo siteConfig={siteConfig} /></ModuloProtegido>}
       {modo === "mural" && <ModuloProtegido id="mural" siteConfig={siteConfig} carregado={siteConfigCarregado} perfil={perfil}><PaginaMural perfil={perfil} /></ModuloProtegido>}
