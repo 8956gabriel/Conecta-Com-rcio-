@@ -28,6 +28,7 @@ export async function imprimirPlacas(eq, itens) {
           <li>Confirme o seu voto — sem cadastro, 1 voto por celular</li>
         </ol>
         ${eq.encerra_em ? `<p class="prazo">Votação até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}</p>` : ""}
+        <div class="logos"><img src="${origem}/iluminado-logo-conecta.png" alt="Conecta Comércio" class="lc" /><span></span><img src="${origem}/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Prefeitura de Ivatuba" class="lp" /></div>
         <p class="rodape">Conecta Comércio · ${esc(origem.replace(/^https?:\/\//, ""))}<br/>Desenvolvedor: Gabriel Oliveira</p>
       </section>`;
   }));
@@ -41,15 +42,18 @@ export async function imprimirPlacas(eq, itens) {
   .placa { width: 210mm; height: 297mm; margin: 0 auto 8mm; padding: 14mm 16mm; text-align: center; color: #FBF3E0;
     background: radial-gradient(ellipse at top, #13306E 0%, #0B1E4A 60%, #081536 100%); display: flex; flex-direction: column; align-items: center;
     page-break-after: always; break-after: page; border: 3mm solid #E3C27A; }
-  .logo { width: 70mm; }
+  .logo { width: 62mm; }
   .chamada { margin: 4mm 0 0; font-weight: 900; letter-spacing: .08em; font-size: 15pt; color: #E3C27A; }
   h1 { margin: 3mm 0 0; font-size: 32pt; line-height: 1.1; color: #FBF3E0; }
   .titulo { margin: 2mm 0 0; font-size: 14pt; font-style: italic; color: rgba(251,243,224,.85); }
-  .qr { margin: 7mm 0 5mm; background: #fff; padding: 6mm; border-radius: 6mm; box-shadow: 0 0 0 2mm #E3C27A; }
-  .qr img { width: 105mm; height: 105mm; display: block; }
+  .qr { margin: 5mm 0 4mm; background: #fff; padding: 6mm; border-radius: 6mm; box-shadow: 0 0 0 2mm #E3C27A; }
+  .qr img { width: 84mm; height: 84mm; display: block; }
   ol { text-align: left; font-size: 13pt; line-height: 1.6; margin: 0; padding-left: 7mm; }
-  .prazo { margin: 4mm 0 0; font-weight: 800; color: #E3C27A; font-size: 13pt; }
-  .rodape { margin-top: auto; font-size: 9pt; color: rgba(251,243,224,.65); }
+  .prazo { margin: 3mm 0 5mm; font-weight: 800; color: #E3C27A; font-size: 13pt; }
+  .logos { margin-top: auto; background: #fff; border-radius: 4mm; padding: 3mm 5mm; display: flex; align-items: center; justify-content: center; gap: 5mm; box-shadow: 0 0 0 1mm #E3C27A; }
+  .logos span { width: .3mm; align-self: stretch; background: #D7DEE6; }
+  .logos .lc { height: 17mm; } .logos .lp { height: 11mm; }
+  .rodape { margin-top: 3mm; font-size: 9pt; color: rgba(251,243,224,.65); }
   .barra { position: sticky; top: 0; background: #0B1E4A; color: #fff; padding: 10px; text-align: center; font-size: 14px; }
   .barra button { font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 8px; border: 0; background: #E3C27A; color: #0B1E4A; cursor: pointer; }
   @media print { body { background: #fff; } .placa { margin: 0; } .barra { display: none; } }
