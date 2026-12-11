@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video, Pencil, Plus, X } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
+import { ehHeic, heicParaJpeg, prepararFoto, videoTalvezIncompativel } from "./shared/imagemCompativel";
 
 export const NAVY = "#0B1E4A";
 export const NAVY2 = "#13306E";
@@ -32,7 +33,8 @@ function nomeArquivo(nome) {
   return (nome || "arquivo").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9.]/g, "_").slice(-60);
 }
 
-async function enviarArquivo(arquivo) {
+async function enviarArquivo(original) {
+  const arquivo = /^image\//i.test(original.type || "") || ehHeic(original) ? await prepararFoto(original) : original;
   const caminho = `iluminado/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nomeArquivo(arquivo.name)}`;
   const { error } = await supabase.storage.from("uploads").upload(caminho, arquivo, { contentType: arquivo.type });
   if (error) throw new Error(/row-level|policy|Unauthorized/i.test(error.message) ? "O envio de fotos ainda não foi liberado. Avise a organização (falta rodar supabase-comercio-iluminado.sql)." : `Não consegui enviar ${arquivo.name}: ${error.message}`);
@@ -92,13 +94,27 @@ export function PaginaInscricaoIluminado() {
 
   const mudar = (k) => (e) => setDados((v) => ({ ...v, [k]: e.target.value }));
 
-  const escolherFotos = (e) => {
+  const [preparando, setPreparando] = useState(false);
+  const escolherFotos = async (e) => {
     const lista = Array.from(e.target.files || []);
     e.target.value = "";
-    const grandes = lista.filter((f) => f.size > 15 * 1024 * 1024);
-    if (grandes.length) setErro("Alguma foto passou de 15 MB — escolha outra.");
-    const validas = lista.filter((f) => f.size <= 15 * 1024 * 1024);
-    setFotos((atual) => [...atual, ...validas.map((arquivo) => ({ arquivo, url: URL.createObjectURL(arquivo) }))].slice(0, MAX_FOTOS));
+    if (!lista.length) return;
+    setErro("");
+    setPreparando(true);
+    try {
+      // Converte foto de iPhone (HEIC) e reduz as muito grandes já na escolha,
+      // assim a prévia aparece certinha e o envio fica rápido.
+      const prontas = [];
+      for (const f of lista.slice(0, MAX_FOTOS)) {
+        const p = await prepararFoto(f);
+        if (p.size > 15 * 1024 * 1024) { setErro("Alguma foto passou de 15 MB — escolha outra."); continue; }
+        if (ehHeic(p)) { setErro("Não consegui abrir uma das fotos do iPhone. Tire um print da foto ou envie outra."); continue; }
+        prontas.push({ arquivo: p, url: URL.createObjectURL(p) });
+      }
+      setFotos((atual) => [...atual, ...prontas].slice(0, MAX_FOTOS));
+    } finally {
+      setPreparando(false);
+    }
   };
 
   const escolherVideo = (e) => {
@@ -106,7 +122,7 @@ export function PaginaInscricaoIluminado() {
     e.target.value = "";
     if (!f) return;
     if (f.size > 50 * 1024 * 1024) { setErro("Vídeo muito grande (máx. 50 MB). Grave mais curto."); return; }
-    setVideo({ arquivo: f, url: URL.createObjectURL(f) });
+    setVideo({ arquivo: f, url: URL.createObjectURL(f), aviso: videoTalvezIncompativel(f) });
   };
 
   const enviar = async (e) => {
@@ -190,8 +206,8 @@ export function PaginaInscricaoIluminado() {
                 {fotos.length < MAX_FOTOS && (
                   <label className="aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center cursor-pointer gap-1" style={{ borderColor: "rgba(227,194,122,.7)", color: CREME }}>
                     <Camera size={20} />
-                    <span className="font-body text-[10px] font-bold">Adicionar</span>
-                    <input type="file" accept="image/*" multiple className="hidden" onChange={escolherFotos} />
+                    <span className="font-body text-[10px] font-bold">{preparando ? "Preparando..." : "Adicionar"}</span>
+                    <input type="file" accept="image/*,.heic,.heif" multiple className="hidden" onChange={escolherFotos} disabled={preparando} />
                   </label>
                 )}
               </div>
@@ -208,6 +224,11 @@ export function PaginaInscricaoIluminado() {
                   <button type="button" onClick={() => setVideo(null)} className="font-body text-xs" style={{ color: "#F3B4A6" }}>remover</button>
                 </div>
               )}
+              {video?.aviso && (
+                <p className="font-body text-[11px] mt-2 rounded-lg px-3 py-2" style={{ background: "rgba(227,194,122,.15)", color: "rgba(251,243,224,.9)" }}>
+                  Vídeo de iPhone: em alguns celulares Android e computadores ele pode não abrir. Se puder, no iPhone vá em <strong>Ajustes → Câmera → Formatos → “Mais compatível”</strong> e grave de novo. As fotos aparecem normalmente.
+                </p>
+              )}
             </div>
 
             <label className="flex items-start gap-2 font-body text-xs mt-1" style={{ color: "rgba(251,243,224,.9)" }}>
@@ -217,7 +238,7 @@ export function PaginaInscricaoIluminado() {
 
             {erro && <p className="font-body text-sm font-semibold rounded-lg px-3 py-2" style={{ background: "rgba(180,70,47,.2)", color: "#FFD2C7" }}>{erro}</p>}
 
-            <button type="submit" disabled={enviando} className="mt-1 font-body text-sm font-extrabold rounded-xl py-3.5 disabled:opacity-60" style={{ background: `linear-gradient(135deg, ${OURO}, #F5DFA6)`, color: NAVY, boxShadow: "0 8px 28px rgba(227,194,122,.35)" }}>
+            <button type="submit" disabled={enviando || preparando} className="mt-1 font-body text-sm font-extrabold rounded-xl py-3.5 disabled:opacity-60" style={{ background: `linear-gradient(135deg, ${OURO}, #F5DFA6)`, color: NAVY, boxShadow: "0 8px 28px rgba(227,194,122,.35)" }}>
               {enviando ? etapa || "Enviando..." : "Enviar inscrição"}
             </button>
             <p className="font-body text-[11px] text-center" style={{ color: "rgba(251,243,224,.6)" }}>Seus dados de contato não aparecem na votação.</p>
@@ -422,6 +443,36 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
     });
   };
 
+  // Fotos de iPhone (HEIC) já enviadas: converte para JPEG e troca na inscrição
+  // (a votação é atualizada sozinha pelo banco).
+  const [corrigindoHeic, setCorrigindoHeic] = useState("");
+  const comHeic = (lista || []).filter((x) => (x.fotos || []).some(ehHeic));
+  const corrigirHeic = async () => {
+    let feitas = 0;
+    try {
+      for (const insc of comHeic) {
+        const novas = [];
+        for (const u of insc.fotos || []) {
+          if (!ehHeic(u)) { novas.push(u); continue; }
+          setCorrigindoHeic(`${insc.nome_comercio}...`);
+          const resp = await fetch(u);
+          if (!resp.ok) throw new Error(`Não consegui baixar uma foto de ${insc.nome_comercio}.`);
+          const jpeg = await heicParaJpeg(await resp.blob(), u.split("/").pop());
+          novas.push(await enviarArquivo(jpeg));
+          feitas++;
+        }
+        const { error } = await supabase.from("iluminado_inscricoes").update({ fotos: novas }).eq("id", insc.id);
+        if (error) throw error;
+        setLista((l) => l.map((x) => (x.id === insc.id ? { ...x, fotos: novas } : x)));
+      }
+      notificar(`${feitas} ${feitas === 1 ? "foto corrigida" : "fotos corrigidas"}. Já aparecem na votação.`);
+    } catch (err) {
+      notificar(err.message || "Não consegui converter as fotos.", "erro");
+    } finally {
+      setCorrigindoHeic("");
+    }
+  };
+
   const copiar = (t, msg) => { navigator.clipboard?.writeText(t); notificar(msg); };
   const visiveis = (lista || []).filter((x) => filtro === "todas" || (filtro === "na" ? x.status !== "recusada" : x.status === filtro));
   const contagem = (s) => (lista || []).filter((x) => x.status === s).length;
@@ -462,6 +513,16 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
           onSalvo={(d) => { setLista((l) => [d, ...(l || [])]); setFormAberto(null); }} />
       )}
 
+      {comHeic.length > 0 && (
+        <div className="rounded-xl border p-3 mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2" style={{ borderColor: "#E8A23D", background: "#FFF6E5" }}>
+          <p className="font-body text-xs" style={{ color: "#5A3A12" }}>
+            <strong>{comHeic.length} {comHeic.length === 1 ? "inscrição tem" : "inscrições têm"} foto de iPhone (HEIC)</strong>, que não aparece no navegador. Clique para converter em JPG.
+          </p>
+          <button type="button" onClick={corrigirHeic} disabled={!!corrigindoHeic} className="font-body text-[11px] font-bold px-3 py-1.5 rounded-lg text-white shrink-0 disabled:opacity-60" style={{ background: "#C27A12" }}>
+            {corrigindoHeic ? `Convertendo ${corrigindoHeic}` : "Corrigir fotos"}
+          </button>
+        </div>
+      )}
       {erro && <p className="font-body text-xs mt-3" style={{ color: "#B4462F" }}>{erro}</p>}
       {lista === null && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Carregando...</p>}
       {lista && !erro && visiveis.length === 0 && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Nenhuma inscrição {filtro === "todas" ? "ainda" : "nesse filtro"}. Divulgue o link de inscrição.</p>}
