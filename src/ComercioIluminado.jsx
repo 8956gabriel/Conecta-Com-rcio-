@@ -8,7 +8,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video, Pencil, Plus, X } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
 import { ehHeic, heicParaJpeg, prepararFoto, videoTalvezIncompativel } from "./shared/imagemCompativel";
-import { mensagemPedirVotos, acharComercioNaVotacao, linkWhatsApp, imprimirPlacas, linkDoComercio } from "./placaVotacao";
+import { mensagemPedirVotos, acharComercioNaVotacao, linkWhatsApp, imprimirPlacas, linkDoComercio, generoItem, concursoPersonalizado, TEMA_CORES } from "./placaVotacao";
 
 export const NAVY = "#0B1E4A";
 export const NAVY2 = "#13306E";
@@ -43,12 +43,23 @@ async function enviarArquivo(original) {
 }
 
 // Fundo azul-noite com estrelinhas e flocos — usado na inscrição e na votação
-export function FundoNatal({ children }) {
+// Temas de cor dos concursos (Natal é o padrão)
+export const TEMAS = {
+  natal: { nome: "🎄 Natal (azul e dourado)", simbolo: "❄", icone: "🎄" },
+  pascoa: { nome: "🐣 Páscoa (lilás)", simbolo: "✿", icone: "🐣" },
+  maes: { nome: "💐 Dia das Mães (rosa)", simbolo: "♥", icone: "💐" },
+  festa: { nome: "🎉 Festa (laranja)", simbolo: "✦", icone: "🎉" },
+  neutro: { nome: "🏆 Conecta (azul)", simbolo: "✦", icone: "🏆" },
+};
+
+export function FundoNatal({ children, tema = "natal" }) {
+  const cores = TEMA_CORES[tema] || TEMA_CORES.natal;
+  const simbolo = (TEMAS[tema] || TEMAS.natal).simbolo;
   return (
-    <div className="min-h-screen relative overflow-hidden" style={{ background: `radial-gradient(ellipse at top, ${NAVY2} 0%, ${NAVY} 55%, #081536 100%)` }}>
+    <div className="min-h-screen relative overflow-hidden" style={{ background: `radial-gradient(ellipse at top, ${cores[0]} 0%, ${cores[1]} 55%, ${cores[2]} 100%)` }}>
       <div aria-hidden className="absolute inset-0 pointer-events-none opacity-60" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "46px 46px" }} />
       <div aria-hidden className="absolute top-0 inset-x-0 h-10 pointer-events-none flex justify-around" style={{ color: "rgba(255,255,255,.45)" }}>
-        {Array.from({ length: 9 }).map((_, i) => <span key={i} className="text-lg" style={{ marginTop: i % 2 ? 18 : 6 }}>❄</span>)}
+        {Array.from({ length: 9 }).map((_, i) => <span key={i} className="text-lg" style={{ marginTop: i % 2 ? 18 : 6 }}>{simbolo}</span>)}
       </div>
       <div className="relative">{children}</div>
     </div>
@@ -75,7 +86,7 @@ export function LogosRealizacao({ compacto = false, className = "", soPrefeitura
   );
 }
 
-export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false, logo = null, soPrefeitura = false }) {
+export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false, logo = null, soPrefeitura = false, tema = "natal" }) {
   useFonteCursiva();
   return (
     <header className="text-center">
@@ -83,7 +94,7 @@ export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado
       {logo && <img src={logo} alt={titulo} className="mx-auto w-60 md:w-72 select-none" style={{ filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
       {!logo && !semEnfeite && <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
         style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
-      {!logo && semEnfeite && <p className="text-5xl mt-2 select-none" aria-hidden>🎄</p>}
+      {!logo && semEnfeite && <p className="text-5xl mt-2 select-none" aria-hidden>{(TEMAS[tema] || TEMAS.natal).icone}</p>}
       <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>{titulo}</h1>
       {subtitulo && <p className="font-body font-extrabold uppercase text-sm md:text-base mt-4 tracking-wide" style={{ color: CREME }}>{subtitulo}</p>}
       {texto && <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>{texto}</p>}
@@ -115,8 +126,11 @@ export function PaginaInscricaoIluminado() {
       setAlvo(eq && eq.ativa && eq.recebe_iluminado && !(eq.encerra_em && new Date(eq.encerra_em) < new Date()) ? eq : false);
     });
   }, [enqueteId]);
-  const interno = !!enqueteId;
-  const item = (alvo && alvo.nome_item) || (interno ? "decoração" : "comércio");
+  const interno = !!enqueteId; // inscrição de um concurso próprio, pelo link dele
+  const ehInterna = !!(alvo && alvo.interna); // só para a equipe (ex.: Sala Iluminada)
+  const tema = (alvo && alvo.tema) || "natal";
+  const item = (alvo && alvo.nome_item) || (ehInterna ? "decoração" : interno ? "participante" : "comércio");
+  const g = generoItem(item);
   const [dados, setDados] = useState({ nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "" });
   const [fotos, setFotos] = useState([]);
   const [video, setVideo] = useState(null);
@@ -127,7 +141,7 @@ export function PaginaInscricaoIluminado() {
   const [enviado, setEnviado] = useState(null);
 
   useEffect(() => {
-    document.title = interno ? "Inscrição · Votação interna" : "Inscrição · Comércio Iluminado";
+    document.title = interno ? "Inscrição no concurso" : "Inscrição · Comércio Iluminado";
     return () => { document.title = "Conecta Comércio · Ivatuba - PR"; };
   }, []);
 
@@ -168,7 +182,7 @@ export function PaginaInscricaoIluminado() {
     e.preventDefault();
     setErro("");
     if (interno && !alvo) return setErro("As inscrições desta votação estão fechadas.");
-    if (dados.nome_comercio.trim().length < 2) return setErro(interno ? `Informe o nome da ${item}.` : "Informe o nome do comércio.");
+    if (dados.nome_comercio.trim().length < 2) return setErro(interno ? `Informe o nome ${g.do} ${item}.` : "Informe o nome do comércio.");
     if (dados.responsavel.trim().length < 2) return setErro("Informe o nome do responsável.");
     if (dados.whatsapp.replace(/\D/g, "").length < 10) return setErro("Informe o WhatsApp com DDD.");
     if (!fotos.length) return setErro("Envie pelo menos 1 foto da vitrine/fachada decorada.");
@@ -188,7 +202,7 @@ export function PaginaInscricaoIluminado() {
       const { data, error } = await supabase.rpc("inscrever_iluminado", {
         p_nome_comercio: dados.nome_comercio, p_responsavel: dados.responsavel, p_whatsapp: dados.whatsapp,
         p_endereco: dados.endereco, p_instagram: dados.instagram, p_titulo: dados.titulo,
-        p_legenda: dados.legenda, p_promocao: interno ? null : dados.promocao, p_fotos: urls, p_video_url: videoUrl,
+        p_legenda: dados.legenda, p_promocao: ehInterna ? null : dados.promocao, p_fotos: urls, p_video_url: videoUrl,
         ...(interno ? { p_enquete: enqueteId } : {}),
       });
       if (error) throw new Error(/function|schema cache/i.test(error.message) ? "As inscrições ainda não foram liberadas no sistema. Avise a organização." : error.message);
@@ -204,12 +218,12 @@ export function PaginaInscricaoIluminado() {
   };
 
   return (
-    <FundoNatal>
+    <FundoNatal tema={tema}>
       <div className="max-w-xl mx-auto px-4 pt-10 pb-16">
         {interno ? (
-          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos soPrefeitura logo={alvo?.logo_url || null}
-            subtitulo={`Inscreva a sua ${item}!`}
-            texto={alvo?.descricao || `Capriche na decoração de Natal e inscreva a sua ${item}. Depois é só pedir votos aos colegas.`} />
+          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos soPrefeitura={ehInterna} logo={alvo?.logo_url || null} tema={tema}
+            subtitulo={`Inscreva ${g.o === "a" ? "a sua" : "o seu"} ${item}!`}
+            texto={alvo?.descricao || `Faça a inscrição e depois é só pedir votos ${ehInterna ? "aos colegas" : "aos amigos e clientes"}.`} />
         ) : (
           <CabecalhoNatal
             subtitulo="A magia do Natal vai tomar conta do comércio de Ivatuba!"
@@ -228,25 +242,25 @@ export function PaginaInscricaoIluminado() {
             <CheckCircle2 size={44} className="mx-auto" style={{ color: OURO }} />
             <h2 className="font-display font-extrabold text-xl mt-3" style={{ color: CREME }}>{enviado.atualizada ? "Inscrição atualizada!" : "Inscrição enviada!"}</h2>
             <p className="font-body text-sm mt-2" style={{ color: "rgba(251,243,224,.85)" }}>
-              <strong>{dados.nome_comercio}</strong> {interno ? "já está na votação. Compartilhe o link com os colegas e peça o voto!" : "já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!"}
+              <strong>{dados.nome_comercio}</strong> {ehInterna ? "já está na votação. Compartilhe o link com os colegas e peça o voto!" : interno ? "já está na votação. Compartilhe o link e peça o voto!" : "já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!"}
             </p>
             <a href={interno ? `#/votacao-${enqueteId}` : "#/votacao"} className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver na votação</a>
-            <PedirVotos nome={dados.nome_comercio.trim()} enqueteId={enqueteId} />
+            <PedirVotos nome={dados.nome_comercio.trim()} enqueteId={enqueteId} interna={ehInterna} />
           </div>
         ) : (
           <form onSubmit={enviar} className="mt-8 rounded-3xl p-5 md:p-6 border flex flex-col gap-3" style={{ background: "rgba(255,255,255,.06)", borderColor: "rgba(227,194,122,.55)", backdropFilter: "blur(6px)" }}>
             <h2 className="font-display font-extrabold text-lg flex items-center gap-2" style={{ color: CREME }}><Sparkles size={18} style={{ color: OURO }} /> Ficha de inscrição</h2>
 
-            <input value={dados.nome_comercio} onChange={mudar("nome_comercio")} placeholder={interno ? `Nome da ${item} / setor *` : "Nome do comércio *"} className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.nome_comercio} onChange={mudar("nome_comercio")} placeholder={ehInterna ? `Nome ${g.do} ${item} / setor *` : interno ? `Nome ${g.do} ${item} *` : "Nome do comércio *"} className={campo} style={{ borderColor: "transparent" }} />
             <input value={dados.responsavel} onChange={mudar("responsavel")} placeholder="Nome do responsável *" className={campo} style={{ borderColor: "transparent" }} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input value={dados.whatsapp} onChange={mudar("whatsapp")} inputMode="tel" placeholder="WhatsApp com DDD *" className={campo} style={{ borderColor: "transparent" }} />
-              {!interno && <input value={dados.instagram} onChange={mudar("instagram")} placeholder="Instagram (opcional)" className={campo} style={{ borderColor: "transparent" }} />}
+              {!ehInterna && <input value={dados.instagram} onChange={mudar("instagram")} placeholder="Instagram (opcional)" className={campo} style={{ borderColor: "transparent" }} />}
             </div>
-            <input value={dados.endereco} onChange={mudar("endereco")} placeholder={interno ? "Secretaria / departamento" : "Endereço do comércio"} className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.endereco} onChange={mudar("endereco")} placeholder={ehInterna ? "Secretaria / departamento" : interno ? "Endereço (opcional)" : "Endereço do comércio"} className={campo} style={{ borderColor: "transparent" }} />
             <input value={dados.titulo} onChange={mudar("titulo")} placeholder='Nome da decoração (ex.: "Natal Encantado")' className={campo} style={{ borderColor: "transparent" }} />
             <textarea value={dados.legenda} onChange={mudar("legenda")} rows={3} placeholder="Conte a história da decoração: quem montou, o que significa..." className={campo} style={{ borderColor: "transparent" }} />
-            {!interno && <input value={dados.promocao} onChange={mudar("promocao")} placeholder="🎁 Promoção de Natal para quem votar (opcional)" className={campo} style={{ borderColor: "transparent" }} />}
+            {!ehInterna && <input value={dados.promocao} onChange={mudar("promocao")} placeholder={tema === "natal" ? "🎁 Promoção de Natal para quem votar (opcional)" : "🎁 Promoção para quem votar (opcional)"} className={campo} style={{ borderColor: "transparent" }} />}
 
             <div className="mt-1">
               <p className="font-body text-sm font-bold" style={{ color: CREME }}>Fotos da vitrine/fachada decorada * <span className="font-normal text-xs" style={{ color: "rgba(251,243,224,.7)" }}>(até {MAX_FOTOS})</span></p>
@@ -305,7 +319,7 @@ export function PaginaInscricaoIluminado() {
         </p>
         <div className="mt-10 text-center">
           <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
-          <LogosRealizacao soPrefeitura={interno} />
+          <LogosRealizacao soPrefeitura={ehInterna} />
         </div>
       </div>
     </FundoNatal>
@@ -323,7 +337,7 @@ const situacao = (insc) =>
 
 // Caixa "Peça votos aos seus clientes": mensagem pronta + WhatsApp, status,
 // copiar e placa com QR Code. Usada no fim da inscrição.
-function PedirVotos({ nome, enqueteId = null }) {
+function PedirVotos({ nome, enqueteId = null, interna = false }) {
   const [achado, setAchado] = useState(undefined); // undefined = procurando, null = não achou
   const [texto, setTexto] = useState("");
   const [copiado, setCopiado] = useState(false);
@@ -351,7 +365,7 @@ function PedirVotos({ nome, enqueteId = null }) {
 
   return (
     <div className="mt-6 text-left rounded-2xl p-4" style={{ background: "rgba(11,30,74,.55)", border: "1px solid rgba(227,194,122,.45)" }}>
-      <p className="font-display font-extrabold text-base" style={{ color: OURO }}>📣 Agora peça votos {enqueteId ? "aos colegas" : "aos seus clientes"}!</p>
+      <p className="font-display font-extrabold text-base" style={{ color: OURO }}>📣 Agora peça votos {interna ? "aos colegas" : enqueteId ? "aos amigos e clientes" : "aos seus clientes"}!</p>
       <p className="font-body text-xs mt-1" style={{ color: "rgba(251,243,224,.8)" }}>A mensagem já vem com o link direto do seu comércio na votação. Dá pra mudar o texto antes de mandar.</p>
       <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} className="w-full mt-3 font-body text-sm rounded-xl px-3 py-2.5 outline-none" style={{ background: "#fff", color: NAVY }} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
@@ -508,7 +522,7 @@ function FormInscricaoAdmin({ inicial, empresas = [], enqueteAlvo = null, onSalv
 
 export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empresas = [], notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
   const [lista, setLista] = useState(null);
-  const internas = votacoes.filter((v) => v.interna);
+  const internas = votacoes.filter((v) => concursoPersonalizado(v)); // concursos com link de inscrição próprio
   const [daVotacao, setDaVotacao] = useState("todas"); // "todas" | "publica" | id de votação interna
   const idsInternas = new Set(internas.map((v) => v.id));
   const nomeVotacao = (id) => String(votacoes.find((v) => v.id === id)?.pergunta || "").split(/\s[—–-]\s/)[0];
@@ -595,7 +609,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empres
       }
       const link = eq && idx >= 0 ? linkDoComercio(eq.id, idx) : `${window.location.origin}/#/votacao`;
       const pedido = mensagemPedirVotos({ nome: insc.nome_comercio, link, eq });
-      const texto = `Olá, ${String(insc.responsavel || "").split(" ")[0] || "tudo bem"}! 🎄\nA inscrição do *${insc.nome_comercio}* ${eq?.interna ? ` na votação ${String(eq.pergunta || "").split(/\s[—–-]\s/)[0]}` : " no Comércio Iluminado"} está confirmada ✅\n\nSeu link direto na votação: ${link}\n\nAbaixo vai uma mensagem pronta pra você mandar ${eq?.interna ? "aos colegas" : "aos seus clientes"} e postar no status:\n\n----------\n${pedido}`;
+      const texto = `Olá, ${String(insc.responsavel || "").split(" ")[0] || "tudo bem"}! 🎄\nA inscrição do *${insc.nome_comercio}* ${concursoPersonalizado(eq) ? ` na votação ${String(eq.pergunta || "").split(/\s[—–-]\s/)[0]}` : " no Comércio Iluminado"} está confirmada ✅\n\nSeu link direto na votação: ${link}\n\nAbaixo vai uma mensagem pronta pra você mandar ${eq?.interna ? "aos colegas" : "aos seus clientes"} e postar no status:\n\n----------\n${pedido}`;
       const url = linkWhatsApp(texto, insc.whatsapp);
       if (janela) janela.location.href = url; else window.location.href = url;
     } catch (err) {
@@ -612,12 +626,12 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empres
   return (
     <div className="rounded-2xl border p-4 mb-6 max-w-2xl" style={{ borderColor: linha }}>
       <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>✨ Links de inscrição e votação</p>
-      {internas.length > 0 && <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>🔒 = votação interna: só quem recebe o link entra. Não aparece no site.</p>}
+      {internas.length > 0 && <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>🔒 = votação interna (só quem recebe o link entra, não aparece no site) · 🏆 = concurso com inscrição própria.</p>}
       <div className="grid sm:grid-cols-2 gap-2 mt-3">
         {[["Inscrição dos comerciantes", link, "#/iluminado"], ["Votação aberta ao público", linkVoto, "#/votacao"],
           ...internas.flatMap((v) => [
-            [`🔒 Inscrição — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/inscricao-${v.id}`, `#/inscricao-${v.id}`],
-            [`🔒 Votação — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/votacao-${v.id}`, `#/votacao-${v.id}`],
+            [`${v.interna ? "🔒" : "🏆"} Inscrição — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/inscricao-${v.id}`, `#/inscricao-${v.id}`],
+            [`${v.interna ? "🔒" : "🏆"} Votação — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/votacao-${v.id}`, `#/votacao-${v.id}`],
           ])].map(([rot, url, href]) => (
           <div key={rot} className="rounded-xl border p-3" style={{ borderColor: linha, background: "#F4F7FA" }}>
             <p className="font-body text-xs font-bold" style={{ color: "#243447" }}>{rot}</p>
@@ -642,7 +656,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empres
 
       {internas.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-3">
-          {[["todas", "Todas as votações"], ["publica", "Comércio Iluminado"], ...internas.map((v) => [v.id, `🔒 ${nomeVotacao(v.id)}`])].map(([id, rot]) => (
+          {[["todas", "Todas as votações"], ["publica", "Comércio Iluminado"], ...internas.map((v) => [v.id, `${v.interna ? "🔒" : "🏆"} ${nomeVotacao(v.id)}`])].map(([id, rot]) => (
             <button key={id} type="button" onClick={() => setDaVotacao(id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: daVotacao === id ? cor : linha, color: daVotacao === id ? cor : "#66768A", background: daVotacao === id ? "#EAF3FA" : "#fff" }}>{rot}</button>
           ))}
         </div>
@@ -687,7 +701,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empres
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>{insc.nome_comercio}</p>
-                  {idsInternas.has(insc.enquete_id) && <p className="font-body text-[10px] font-bold" style={{ color: "#8A5A12" }}>🔒 {nomeVotacao(insc.enquete_id)}</p>}
+                  {idsInternas.has(insc.enquete_id) && <p className="font-body text-[10px] font-bold" style={{ color: "#8A5A12" }}>{votacoes.find((v) => v.id === insc.enquete_id)?.interna ? "🔒" : "🏆"} {nomeVotacao(insc.enquete_id)}</p>}
                   <p className="font-body text-[11px]" style={{ color: "#66768A" }}>
                     {insc.responsavel} · {insc.whatsapp}{insc.endereco ? ` · ${insc.endereco}` : ""} · {new Date(insc.criado_em).toLocaleDateString("pt-BR")}
                   </p>
