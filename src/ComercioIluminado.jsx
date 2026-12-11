@@ -8,6 +8,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video, Pencil, Plus, X } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
 import { ehHeic, heicParaJpeg, prepararFoto, videoTalvezIncompativel } from "./shared/imagemCompativel";
+import { mensagemPedirVotos, acharComercioNaVotacao, linkWhatsApp, imprimirPlacas, linkDoComercio } from "./placaVotacao";
 
 export const NAVY = "#0B1E4A";
 export const NAVY2 = "#13306E";
@@ -177,6 +178,7 @@ export function PaginaInscricaoIluminado() {
               <strong>{dados.nome_comercio}</strong> já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!
             </p>
             <a href="#/votacao" className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver na votação</a>
+            <PedirVotos nome={dados.nome_comercio.trim()} />
           </div>
         ) : (
           <form onSubmit={enviar} className="mt-8 rounded-3xl p-5 md:p-6 border flex flex-col gap-3" style={{ background: "rgba(255,255,255,.06)", borderColor: "rgba(227,194,122,.55)", backdropFilter: "blur(6px)" }}>
@@ -261,6 +263,53 @@ const situacao = (insc) =>
   insc.status === "recusada" ? { rotulo: "Fora da votação", bg: "#FBEAE5", cor: "#B4462F" }
   : insc.enquete_id ? { rotulo: "Na votação", bg: "#E7F6EE", cor: "#1E8E5A" }
   : { rotulo: "Sem votação aberta", bg: "#FFF6E9", cor: "#8A5A12" };
+
+// Caixa "Peça votos aos seus clientes": mensagem pronta + WhatsApp, status,
+// copiar e placa com QR Code. Usada no fim da inscrição.
+function PedirVotos({ nome }) {
+  const [achado, setAchado] = useState(undefined); // undefined = procurando, null = não achou
+  const [texto, setTexto] = useState("");
+  const [copiado, setCopiado] = useState(false);
+
+  useEffect(() => {
+    if (!supabaseConfigurado) { setAchado(null); return; }
+    let vivo = true;
+    acharComercioNaVotacao(supabase, nome).then((r) => {
+      if (!vivo) return;
+      setAchado(r);
+      const link = r?.link || `${window.location.origin}/#/votacao`;
+      setTexto(mensagemPedirVotos({ nome, link, eq: r?.eq }));
+    });
+    return () => { vivo = false; };
+  }, [nome]);
+
+  if (achado === undefined) return <p className="font-body text-xs mt-5" style={{ color: "rgba(251,243,224,.7)" }}>Preparando sua mensagem para pedir votos...</p>;
+
+  const copiar = () => { navigator.clipboard?.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 2500); };
+  const compartilhar = () => {
+    if (navigator.share) navigator.share({ title: `Vote no ${nome}`, text: texto }).catch(() => {});
+    else copiar();
+  };
+  const botao = "flex items-center justify-center gap-2 font-body text-sm font-bold px-4 py-3 rounded-xl";
+
+  return (
+    <div className="mt-6 text-left rounded-2xl p-4" style={{ background: "rgba(11,30,74,.55)", border: "1px solid rgba(227,194,122,.45)" }}>
+      <p className="font-display font-extrabold text-base" style={{ color: OURO }}>📣 Agora peça votos aos seus clientes!</p>
+      <p className="font-body text-xs mt-1" style={{ color: "rgba(251,243,224,.8)" }}>A mensagem já vem com o link direto do seu comércio na votação. Dá pra mudar o texto antes de mandar.</p>
+      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} className="w-full mt-3 font-body text-sm rounded-xl px-3 py-2.5 outline-none" style={{ background: "#fff", color: NAVY }} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+        <a href={linkWhatsApp(texto)} target="_blank" rel="noreferrer" className={botao} style={{ background: "#25D366", color: "#fff" }}><MessageCircle size={16} /> Mandar no WhatsApp</a>
+        <button type="button" onClick={compartilhar} className={botao} style={{ background: OURO, color: NAVY }}>📲 Postar no status / redes</button>
+        <button type="button" onClick={copiar} className={botao} style={{ background: "rgba(255,255,255,.12)", color: CREME }}><Copy size={15} /> {copiado ? "Copiado!" : "Copiar mensagem"}</button>
+        {achado && (
+          <button type="button" onClick={() => imprimirPlacas(achado.eq, [{ o: achado.eq.opcoes[achado.idx], idx: achado.idx }]).catch(() => {})} className={botao} style={{ background: "rgba(255,255,255,.12)", color: CREME }}>🖨 Placa com QR Code</button>
+        )}
+      </div>
+      {achado && <p className="font-body text-[11px] mt-3 break-all" style={{ color: "rgba(251,243,224,.6)" }}>Seu link: {achado.link}</p>}
+      <p className="font-body text-[11px] mt-2" style={{ color: "rgba(251,243,224,.6)" }}>Dica: cole a placa com QR Code na vitrine — quem passa na rua vota na hora.</p>
+    </div>
+  );
+}
 
 // Formulário do admin: cadastrar um comércio na votação (do zero ou puxando
 // um comerciante já cadastrado no Conecta) e editar qualquer inscrição,
@@ -473,6 +522,26 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
     }
   };
 
+  // Abre o WhatsApp do comerciante com o link dele na votação + mensagem pronta
+  const mandarLinkAoComerciante = async (insc) => {
+    const janela = window.open("", "_blank"); // abre já no clique (evita bloqueio de pop-up)
+    try {
+      let eq = null, idx = -1;
+      if (insc.enquete_id) {
+        const { data } = await supabase.from("enquetes").select("id, pergunta, opcoes, inicia_em, encerra_em").eq("id", insc.enquete_id).single();
+        if (data) { eq = data; idx = (data.opcoes || []).findIndex((o) => o.inscricao_id === insc.id); }
+      }
+      const link = eq && idx >= 0 ? linkDoComercio(eq.id, idx) : `${window.location.origin}/#/votacao`;
+      const pedido = mensagemPedirVotos({ nome: insc.nome_comercio, link, eq });
+      const texto = `Olá, ${String(insc.responsavel || "").split(" ")[0] || "tudo bem"}! 🎄\nA inscrição do *${insc.nome_comercio}* no Comércio Iluminado está confirmada ✅\n\nSeu link direto na votação: ${link}\n\nAbaixo vai uma mensagem pronta pra você mandar aos seus clientes e postar no status:\n\n----------\n${pedido}`;
+      const url = linkWhatsApp(texto, insc.whatsapp);
+      if (janela) janela.location.href = url; else window.location.href = url;
+    } catch (err) {
+      janela?.close();
+      notificar(err.message || "Não consegui montar a mensagem.", "erro");
+    }
+  };
+
   const copiar = (t, msg) => { navigator.clipboard?.writeText(t); notificar(msg); };
   const visiveis = (lista || []).filter((x) => filtro === "todas" || (filtro === "na" ? x.status !== "recusada" : x.status === filtro));
   const contagem = (s) => (lista || []).filter((x) => x.status === s).length;
@@ -564,6 +633,9 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
                   : <button type="button" onClick={() => mudarStatus(insc, "recusada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: linha, color: "#B4462F" }}>Tirar da votação</button>}
                 {!insc.enquete_id && insc.status !== "recusada" && <button type="button" onClick={() => porNaVotacao(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: cor }}><Vote size={12} /> Pôr no formulário</button>}
                 <button type="button" onClick={() => setFormAberto(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: cor }}><Pencil size={12} /> Editar</button>
+                {zap.length >= 10 && insc.status !== "recusada" && (
+                  <button type="button" onClick={() => mandarLinkAoComerciante(insc)} title="Manda pro comerciante o link dele e a mensagem pronta para pedir votos" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: "#1E8E5A" }}><MessageCircle size={12} /> Mandar link de votos</button>
+                )}
                 {zap.length >= 10 && <a href={`https://wa.me/${zap.length <= 11 ? "55" + zap : zap}`} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#1E8E5A" }}><MessageCircle size={12} /> WhatsApp</a>}
                 <button type="button" onClick={() => excluir(insc)} className="font-body text-[11px] px-2 py-1.5" style={{ color: "#B4462F" }} aria-label="Excluir"><Trash2 size={13} /></button>
               </div>
