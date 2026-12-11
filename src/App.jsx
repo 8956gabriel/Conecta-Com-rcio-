@@ -4903,7 +4903,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   // Enquetes — cadastro real (pergunta + opções) e encerrar/reabrir.
   // -------------------------------------------------------------------------
   const [enquetesAdmin, setEnquetesAdmin] = useState(null);
-  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "" };
+  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "", interna: false, nome_item: "" };
   const [confirmandoZerar, setConfirmandoZerar] = useState(null);
   const [novaEnquete, setNovaEnquete] = useState(ENQUETE_VAZIA);
   const [enviandoFotoOpcao, setEnviandoFotoOpcao] = useState(null);
@@ -4940,6 +4940,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       encerra_em: eq.encerra_em ? new Date(eq.encerra_em).toISOString().slice(0, 10) : "",
       mostrar_resultado: !!eq.mostrar_resultado,
       recebe_iluminado: !!eq.recebe_iluminado,
+      interna: !!eq.interna,
+      nome_item: eq.nome_item || "",
       ...largadaParaForm(eq.inicia_em),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5057,6 +5059,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       mostrar_resultado: !!novaEnquete.mostrar_resultado,
       recebe_iluminado: !!novaEnquete.recebe_iluminado,
       inicia_em: largadaParaBanco(novaEnquete),
+      ...(novaEnquete.interna || editandoEnqueteId ? { interna: !!novaEnquete.interna, nome_item: novaEnquete.nome_item.trim() || null } : {}),
     };
     if (novaEnquete.largada === "agendar" && !novaEnquete.inicia_em) { setStatusEnquete("Escolha a data e a hora da largada."); return; }
     if (!supabaseConfigurado || String(editandoEnqueteId || "").startsWith("demo-")) {
@@ -5078,6 +5081,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         registro.opcoes = [...registro.opcoes, ...(atual?.opcoes || []).slice(novaEnquete.opcoes.filter((o) => o.existente).length)];
         const { data, error } = await supabase.from("enquetes").update(registro).eq("id", editandoEnqueteId).select().single();
         if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
+        if (error && /interna|nome_item/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
         if (error && /column|schema cache/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-resultado-admin.sql no SQL Editor do Supabase.");
         if (error) throw error;
         setEnquetesAdmin((lista) => (lista ?? []).map((x) => (x.id === data.id ? data : x)));
@@ -5088,6 +5092,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       }
       let { data, error } = await supabase.from("enquetes").insert({ ...registro, ativa: true }).select().single();
       if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
+      if (error && /interna|nome_item/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
       if (error && /column|schema cache/i.test(error.message || "")) {
         throw new Error("Falta rodar no Supabase (SQL Editor) os arquivos supabase-votacao-publica.sql e supabase-votacao-resultado-admin.sql.");
       }
@@ -8432,7 +8437,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
               </div>
             </div>
 
-            <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} empresas={listaEmpresas.filter((x) => x.status !== "rejeitada" && x.status !== "recusada" && !String(x.id).startsWith("demo-"))} notificar={notificar} cor={C.blue} linha={C.line} />
+            <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} votacoes={listaEnquetes.filter((x) => x.recebe_iluminado && !String(x.id).startsWith("demo-"))} empresas={listaEmpresas.filter((x) => x.status !== "rejeitada" && x.status !== "recusada" && !String(x.id).startsWith("demo-"))} notificar={notificar} cor={C.blue} linha={C.line} />
 
             <form ref={formEnqueteRef} onSubmit={publicarEnquete} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-2xl mb-6 scroll-mt-20" style={{ borderColor: C.line }}>
               <div className="flex items-center justify-between gap-2">
@@ -8516,8 +8521,17 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                 </label>
                 <label className="flex items-start gap-2 font-body text-sm" style={{ color: C.ink }}>
                   <input type="checkbox" className="mt-1" checked={!!novaEnquete.recebe_iluminado} onChange={(e) => setNovaEnquete((v) => ({ ...v, recebe_iluminado: e.target.checked }))} />
-                  <span><strong>✨ Recebe as inscrições do Comércio Iluminado</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Cada comerciante que se inscrever entra nesta votação na hora</span></span>
+                  <span><strong>✨ Recebe inscrições por link</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>{novaEnquete.interna ? "Quem se inscrever pelo link de inscrição desta votação entra nela na hora" : "Cada comerciante que se inscrever no Comércio Iluminado entra nesta votação na hora"}</span></span>
                 </label>
+                <label className="flex items-start gap-2 font-body text-sm" style={{ color: C.ink }}>
+                  <input type="checkbox" className="mt-1" checked={!!novaEnquete.interna} onChange={(e) => setNovaEnquete((v) => ({ ...v, interna: e.target.checked, nome_item: e.target.checked && !v.nome_item ? "sala" : v.nome_item }))} />
+                  <span><strong>🔒 Votação interna (só por link)</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Não aparece no site, na página de votação nem na faixa. Só entra quem recebe o link de inscrição ou de votação.</span></span>
+                </label>
+                {novaEnquete.interna && (
+                  <label className="font-body text-xs ml-6" style={{ color: "#425A70" }}>Como chamar cada participante (palavra feminina, ex.: sala, repartição, secretaria)
+                    <input value={novaEnquete.nome_item} onChange={(e) => setNovaEnquete((v) => ({ ...v, nome_item: e.target.value }))} placeholder="sala" className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none max-w-xs block" style={{ borderColor: C.line }} />
+                  </label>
+                )}
                 <p className="font-body text-[11px]" style={{ color: "#8896A6" }}>Sempre: sem cadastro e 1 voto por aparelho.</p>
               </div>
 
@@ -8537,8 +8551,9 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                       <div>
                         <p className="font-display font-bold text-sm" style={{ color: C.ink }}>{eq.pergunta}</p>
                         <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>
-                          {eq.recebe_iluminado ? "✨ recebe inscrições · " : ""}{total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
-                          {" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/votacao-${eq.id}`); notificar("Link da votação copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link</button>
+                          {eq.interna ? "🔒 interna (só por link) · " : ""}{eq.recebe_iluminado ? "✨ recebe inscrições · " : ""}{total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
+                          {" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/votacao-${eq.id}`); notificar("Link da votação copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link da votação</button>
+                          {eq.interna && eq.recebe_iluminado && <>{" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/inscricao-${eq.id}`); notificar("Link de inscrição copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link de inscrição</button></>}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -15496,6 +15511,7 @@ function pegarLocalizacao() {
 // Votação: fotos inteiras (sem cortar), galeria com todas as fotos, vídeo e a
 // história completa. Fotos de cada comércio: o.fotos (todas) ou o.foto_url.
 // -----------------------------------------------------------------------------
+const tituloCurto = (pergunta) => String(pergunta || "Votação").split(/\s[—–-]\s/)[0];
 const fotosDaOpcao = (o) => {
   const lista = Array.isArray(o?.fotos) && o.fotos.length ? o.fotos : o?.foto_url ? [o.foto_url] : [];
   return lista.filter((u) => typeof u === "string" && u && !/\.(heic|heif)(\?|$)/i.test(u));
@@ -15550,7 +15566,7 @@ function MidiaOpcaoVotacao({ o, rico, onAbrir }) {
 }
 
 // Tela cheia: todas as fotos, vídeo, história completa e promoção
-function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscolher }) {
+function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscolher, nomeItem }) {
   const fotos = fotosDaOpcao(o);
   const midias = [...(o.video_url ? [{ tipo: "video", src: o.video_url }] : []), ...fotos.map((src) => ({ tipo: "foto", src }))];
   const [atual, setAtual] = useState(0);
@@ -15618,7 +15634,7 @@ function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscol
       {podeEscolher && (
         <div className="shrink-0 px-4 py-3" style={{ background: "rgba(5,12,32,.98)", borderTop: "1px solid rgba(227,194,122,.3)" }}>
           <button type="button" onClick={onEscolher} className="w-full max-w-2xl mx-auto block font-body text-sm font-extrabold rounded-xl py-3" style={{ background: "linear-gradient(135deg, #E3C27A, #F5DFA6)", color: "#0B1E4A" }}>
-            {selecionada ? "✓ Escolhido — voltar e confirmar o voto" : "Escolher este comércio"}
+            {selecionada ? "✓ Escolhido — voltar e confirmar o voto" : nomeItem ? `Escolher esta ${nomeItem}` : "Escolher este comércio"}
           </button>
         </div>
       )}
@@ -15742,6 +15758,11 @@ function PaginaVotacao() {
   const [aberta, setAberta] = useState(null); // id da votação aberta (quando há mais de uma)
   const [historiaAberta, setHistoriaAberta] = useState({});
   const [detalhe, setDetalhe] = useState(null); // { eqId, idx } — tela "ver tudo"
+  // Votação interna só aparece quando vem pelo link (#/votacao-<id>)
+  const idDoLink = useMemo(() => {
+    const h = window.location.hash;
+    return h.startsWith("#/votacao-") ? h.replace("#/votacao-", "").split(/[/?]/)[0] : null;
+  }, []);
   const detalheRef = useRef(null);
   detalheRef.current = detalhe;
   const dispositivo = useMemo(() => idDoAparelho(), []);
@@ -15757,7 +15778,8 @@ function PaginaVotacao() {
       try { setMeusVotos(JSON.parse(localStorage.getItem("cc_votos_demo") || "{}")); } catch (_) {}
       return;
     }
-    supabase.rpc("enquetes_publicas").then(({ data, error }) => {
+    const rpc = idDoLink ? supabase.rpc("enquetes_publicas", { p_incluir: idDoLink }) : supabase.rpc("enquetes_publicas");
+    rpc.then(({ data, error }) => {
       if (!error) { setLista(data || []); return; }
       // Antes de rodar supabase-votacao-resultado-admin.sql a função não existe: lê a tabela direto.
       supabase.from("enquetes").select("*").order("criada_em", { ascending: false }).then(({ data: d2, error: e2 }) => {
@@ -15976,9 +15998,9 @@ function PaginaVotacao() {
 
           {semOpcoes && (
             <div className="rounded-2xl border-2 border-dashed p-5 text-center" style={{ borderColor: NATAL.ouro }}>
-              <p className="font-display font-bold" style={{ color: C.ink }}>Os comércios estão se inscrevendo! 🎄</p>
-              <p className="font-body text-sm mt-1" style={{ color: "#66768A" }}>As vitrines aparecem aqui assim que cada loja se inscreve. Volte daqui a pouco.</p>
-              <a href="#/iluminado" className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>É lojista? Inscreva o seu comércio</a>
+              <p className="font-display font-bold" style={{ color: C.ink }}>{eq.interna ? "As inscrições estão chegando! 🎄" : "Os comércios estão se inscrevendo! 🎄"}</p>
+              <p className="font-body text-sm mt-1" style={{ color: "#66768A" }}>{eq.interna ? "As decorações aparecem aqui assim que cada uma se inscreve. Volte daqui a pouco." : "As vitrines aparecem aqui assim que cada loja se inscreve. Volte daqui a pouco."}</p>
+              <a href={eq.interna ? `#/inscricao-${eq.id}` : "#/iluminado"} className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>{eq.interna ? `Inscreva a sua ${eq.nome_item || "decoração"}` : "É lojista? Inscreva o seu comércio"}</a>
             </div>
           )}
           {!travada && !semOpcoes && (
@@ -15999,6 +16021,10 @@ function PaginaVotacao() {
     );
   };
 
+  // Votação interna aberta pelo link: muda títulos e textos da página
+  const interna = (lista || []).find((x) => x.interna && x.id === (aberta || idDoLink)) || null;
+  useEffect(() => { if (interna) document.title = `${tituloCurto(interna.pergunta)} — votação`; }, [interna?.id]);
+
   const eqDetalhe = detalhe && (lista || []).find((x) => x.id === detalhe.eqId);
   const opDetalhe = eqDetalhe?.opcoes?.[detalhe.idx];
   const podeEscolherDetalhe = eqDetalhe && !encerrada(eqDetalhe) && !largadaPendente(eqDetalhe) && meusVotos[eqDetalhe.id] === undefined;
@@ -16010,12 +16036,15 @@ function PaginaVotacao() {
           meu={meusVotos[eqDetalhe.id] === detalhe.idx}
           selecionada={escolha[eqDetalhe.id] === detalhe.idx}
           podeEscolher={podeEscolherDetalhe}
+          nomeItem={eqDetalhe.nome_item}
           onEscolher={() => { setEscolha((v) => ({ ...v, [eqDetalhe.id]: detalhe.idx })); setDetalhe(null); }} />
       )}
     <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
-      <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />
+      {interna
+        ? <CabecalhoNatal titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
+        : <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />}
       <div className="h-8" />
-      {aberta && (
+      {aberta && !interna && (
         <button onClick={() => { setAberta(null); window.history.replaceState(null, "", "#/votacao"); }} className="font-body text-xs font-bold mb-4" style={{ color: NATAL.ouro }}>
           ← Ver todas as votações
         </button>
@@ -16031,7 +16060,9 @@ function PaginaVotacao() {
         {visiveis.map((eq) => <React.Fragment key={eq.id}>{Cartao({ eq })}</React.Fragment>)}
       </div>
       <p className="text-center mt-10">
-        <a href="#/iluminado" className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>É lojista? Inscreva o seu comércio</a>
+        {interna
+          ? (interna.recebe_iluminado && <a href={`#/inscricao-${interna.id}`} className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>Quer participar? Inscreva a sua {interna.nome_item || "decoração"}</a>)
+          : <a href="#/iluminado" className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>É lojista? Inscreva o seu comércio</a>}
       </p>
       <div className="mt-10 text-center">
         <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
@@ -17300,6 +17331,7 @@ export default function ConectaComercio() {
   useEffect(() => {
     if (window.location.hash.startsWith("#/credencial-")) return; // link de credencial digital — não mexe na URL
     if (window.location.hash.startsWith("#/votacao-")) return; // link direto de uma votação
+    if (window.location.hash.startsWith("#/inscricao-")) return; // inscrição de uma votação interna
     if (window.location.hash.startsWith("#/sso-fomento")) return; // login único → site da Fomento
     if (/access_token|type=recovery|error_description/.test(window.location.hash)) return; // link do e-mail de recuperação — o Supabase lê e limpa
     const alvo = ROTA_HASH[modo] || "#/";

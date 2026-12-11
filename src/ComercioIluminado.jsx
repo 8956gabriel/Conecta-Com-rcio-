@@ -69,20 +69,21 @@ export function LogosRealizacao({ compacto = false, className = "" }) {
   );
 }
 
-export function CabecalhoNatal({ subtitulo, texto }) {
+export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false }) {
   useFonteCursiva();
   return (
     <header className="text-center">
       <LogosRealizacao compacto className="mb-5" />
-      <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
-        style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />
-      <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>Comércio Iluminado</h1>
+      {!semEnfeite && <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
+        style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
+      {semEnfeite && <p className="text-5xl mt-2 select-none" aria-hidden>🎄</p>}
+      <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>{titulo}</h1>
       {subtitulo && <p className="font-body font-extrabold uppercase text-sm md:text-base mt-4 tracking-wide" style={{ color: CREME }}>{subtitulo}</p>}
       {texto && <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>{texto}</p>}
-      <div className="flex flex-wrap justify-center gap-2 mt-5">
+      {!semSelos && <div className="flex flex-wrap justify-center gap-2 mt-5">
         <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><Trophy size={13} /> Prêmio + Troféu</span>
         <span className="font-body text-xs font-bold px-3.5 py-2 rounded-full border flex items-center gap-1.5" style={{ borderColor: OURO, color: CREME }}><CalendarDays size={13} /> Resultado dia {DATA_RESULTADO}</span>
-      </div>
+      </div>}
     </header>
   );
 }
@@ -93,6 +94,22 @@ const campo = "w-full font-body text-sm rounded-xl px-3.5 py-3 outline-none bord
 // Página pública de inscrição
 // -----------------------------------------------------------------------------
 export function PaginaInscricaoIluminado() {
+  // Votação interna: #/inscricao-<id da votação> (ex.: Sala mais bonita da Prefeitura)
+  const enqueteId = (() => {
+    const h = window.location.hash;
+    const id = h.startsWith("#/inscricao-") ? h.replace("#/inscricao-", "").split(/[/?]/)[0] : "";
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  })();
+  const [alvo, setAlvo] = useState(enqueteId ? undefined : null); // votação de destino (undefined = carregando)
+  useEffect(() => {
+    if (!enqueteId || !supabaseConfigurado) { if (enqueteId) setAlvo(false); return; }
+    supabase.rpc("enquetes_publicas", { p_incluir: enqueteId }).then(({ data }) => {
+      const eq = (data || []).find((x) => x.id === enqueteId);
+      setAlvo(eq && eq.ativa && eq.recebe_iluminado && !(eq.encerra_em && new Date(eq.encerra_em) < new Date()) ? eq : false);
+    });
+  }, [enqueteId]);
+  const interno = !!enqueteId;
+  const item = (alvo && alvo.nome_item) || (interno ? "decoração" : "comércio");
   const [dados, setDados] = useState({ nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "" });
   const [fotos, setFotos] = useState([]);
   const [video, setVideo] = useState(null);
@@ -103,7 +120,7 @@ export function PaginaInscricaoIluminado() {
   const [enviado, setEnviado] = useState(null);
 
   useEffect(() => {
-    document.title = "Inscrição · Comércio Iluminado";
+    document.title = interno ? "Inscrição · Votação interna" : "Inscrição · Comércio Iluminado";
     return () => { document.title = "Conecta Comércio · Ivatuba - PR"; };
   }, []);
 
@@ -143,7 +160,8 @@ export function PaginaInscricaoIluminado() {
   const enviar = async (e) => {
     e.preventDefault();
     setErro("");
-    if (dados.nome_comercio.trim().length < 2) return setErro("Informe o nome do comércio.");
+    if (interno && !alvo) return setErro("As inscrições desta votação estão fechadas.");
+    if (dados.nome_comercio.trim().length < 2) return setErro(interno ? `Informe o nome da ${item}.` : "Informe o nome do comércio.");
     if (dados.responsavel.trim().length < 2) return setErro("Informe o nome do responsável.");
     if (dados.whatsapp.replace(/\D/g, "").length < 10) return setErro("Informe o WhatsApp com DDD.");
     if (!fotos.length) return setErro("Envie pelo menos 1 foto da vitrine/fachada decorada.");
@@ -163,7 +181,8 @@ export function PaginaInscricaoIluminado() {
       const { data, error } = await supabase.rpc("inscrever_iluminado", {
         p_nome_comercio: dados.nome_comercio, p_responsavel: dados.responsavel, p_whatsapp: dados.whatsapp,
         p_endereco: dados.endereco, p_instagram: dados.instagram, p_titulo: dados.titulo,
-        p_legenda: dados.legenda, p_promocao: dados.promocao, p_fotos: urls, p_video_url: videoUrl,
+        p_legenda: dados.legenda, p_promocao: interno ? null : dados.promocao, p_fotos: urls, p_video_url: videoUrl,
+        ...(interno ? { p_enquete: enqueteId } : {}),
       });
       if (error) throw new Error(/function|schema cache/i.test(error.message) ? "As inscrições ainda não foram liberadas no sistema. Avise a organização." : error.message);
       if (!data?.ok) throw new Error(data?.erro || "Não consegui concluir a inscrição.");
@@ -180,34 +199,47 @@ export function PaginaInscricaoIluminado() {
   return (
     <FundoNatal>
       <div className="max-w-xl mx-auto px-4 pt-10 pb-16">
-        <CabecalhoNatal
-          subtitulo="A magia do Natal vai tomar conta do comércio de Ivatuba!"
-          texto="Se você é lojista, capriche na decoração da sua vitrine e inscreva o seu comércio. A população vai votar nas decorações mais criativas da cidade." />
+        {interno ? (
+          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos
+            subtitulo={`Inscreva a sua ${item}!`}
+            texto={alvo?.descricao || `Capriche na decoração de Natal e inscreva a sua ${item}. Depois é só pedir votos aos colegas.`} />
+        ) : (
+          <CabecalhoNatal
+            subtitulo="A magia do Natal vai tomar conta do comércio de Ivatuba!"
+            texto="Se você é lojista, capriche na decoração da sua vitrine e inscreva o seu comércio. A população vai votar nas decorações mais criativas da cidade." />
+        )}
 
-        {enviado ? (
+        {interno && alvo === undefined ? (
+          <div className="mt-8 h-40 rounded-3xl animate-pulse" style={{ background: "rgba(255,255,255,.08)" }} />
+        ) : interno && alvo === false ? (
+          <div className="mt-8 rounded-3xl p-6 text-center border" style={{ background: "rgba(255,255,255,.06)", borderColor: OURO }}>
+            <p className="font-display font-extrabold text-lg" style={{ color: CREME }}>Inscrições fechadas</p>
+            <p className="font-body text-sm mt-2" style={{ color: "rgba(251,243,224,.8)" }}>Este link de inscrição não está mais aceitando inscrições. Fale com a organização.</p>
+          </div>
+        ) : enviado ? (
           <div className="mt-8 rounded-3xl p-6 text-center border" style={{ background: "rgba(255,255,255,.06)", borderColor: OURO }}>
             <CheckCircle2 size={44} className="mx-auto" style={{ color: OURO }} />
             <h2 className="font-display font-extrabold text-xl mt-3" style={{ color: CREME }}>{enviado.atualizada ? "Inscrição atualizada!" : "Inscrição enviada!"}</h2>
             <p className="font-body text-sm mt-2" style={{ color: "rgba(251,243,224,.85)" }}>
-              <strong>{dados.nome_comercio}</strong> já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!
+              <strong>{dados.nome_comercio}</strong> {interno ? "já está na votação. Compartilhe o link com os colegas e peça o voto!" : "já está na votação aberta à população. Compartilhe o link com seus clientes e peça o voto!"}
             </p>
-            <a href="#/votacao" className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver na votação</a>
-            <PedirVotos nome={dados.nome_comercio.trim()} />
+            <a href={interno ? `#/votacao-${enqueteId}` : "#/votacao"} className="inline-flex items-center gap-2 font-body text-sm font-bold mt-5 px-5 py-3 rounded-xl" style={{ background: OURO, color: NAVY }}><Vote size={16} /> Ver na votação</a>
+            <PedirVotos nome={dados.nome_comercio.trim()} enqueteId={enqueteId} />
           </div>
         ) : (
           <form onSubmit={enviar} className="mt-8 rounded-3xl p-5 md:p-6 border flex flex-col gap-3" style={{ background: "rgba(255,255,255,.06)", borderColor: "rgba(227,194,122,.55)", backdropFilter: "blur(6px)" }}>
             <h2 className="font-display font-extrabold text-lg flex items-center gap-2" style={{ color: CREME }}><Sparkles size={18} style={{ color: OURO }} /> Ficha de inscrição</h2>
 
-            <input value={dados.nome_comercio} onChange={mudar("nome_comercio")} placeholder="Nome do comércio *" className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.nome_comercio} onChange={mudar("nome_comercio")} placeholder={interno ? `Nome da ${item} / setor *` : "Nome do comércio *"} className={campo} style={{ borderColor: "transparent" }} />
             <input value={dados.responsavel} onChange={mudar("responsavel")} placeholder="Nome do responsável *" className={campo} style={{ borderColor: "transparent" }} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input value={dados.whatsapp} onChange={mudar("whatsapp")} inputMode="tel" placeholder="WhatsApp com DDD *" className={campo} style={{ borderColor: "transparent" }} />
-              <input value={dados.instagram} onChange={mudar("instagram")} placeholder="Instagram (opcional)" className={campo} style={{ borderColor: "transparent" }} />
+              {!interno && <input value={dados.instagram} onChange={mudar("instagram")} placeholder="Instagram (opcional)" className={campo} style={{ borderColor: "transparent" }} />}
             </div>
-            <input value={dados.endereco} onChange={mudar("endereco")} placeholder="Endereço do comércio" className={campo} style={{ borderColor: "transparent" }} />
+            <input value={dados.endereco} onChange={mudar("endereco")} placeholder={interno ? "Secretaria / departamento" : "Endereço do comércio"} className={campo} style={{ borderColor: "transparent" }} />
             <input value={dados.titulo} onChange={mudar("titulo")} placeholder='Nome da decoração (ex.: "Natal Encantado")' className={campo} style={{ borderColor: "transparent" }} />
             <textarea value={dados.legenda} onChange={mudar("legenda")} rows={3} placeholder="Conte a história da decoração: quem montou, o que significa..." className={campo} style={{ borderColor: "transparent" }} />
-            <input value={dados.promocao} onChange={mudar("promocao")} placeholder="🎁 Promoção de Natal para quem votar (opcional)" className={campo} style={{ borderColor: "transparent" }} />
+            {!interno && <input value={dados.promocao} onChange={mudar("promocao")} placeholder="🎁 Promoção de Natal para quem votar (opcional)" className={campo} style={{ borderColor: "transparent" }} />}
 
             <div className="mt-1">
               <p className="font-body text-sm font-bold" style={{ color: CREME }}>Fotos da vitrine/fachada decorada * <span className="font-normal text-xs" style={{ color: "rgba(251,243,224,.7)" }}>(até {MAX_FOTOS})</span></p>
@@ -262,7 +294,7 @@ export function PaginaInscricaoIluminado() {
         )}
 
         <p className="text-center mt-8">
-          <a href="#/votacao" className="font-body text-xs font-bold underline" style={{ color: OURO }}>Quer votar? Acesse a votação aberta</a>
+          <a href={interno ? `#/votacao-${enqueteId}` : "#/votacao"} className="font-body text-xs font-bold underline" style={{ color: OURO }}>{interno ? "Quer votar? Acesse a votação" : "Quer votar? Acesse a votação aberta"}</a>
         </p>
         <div className="mt-10 text-center">
           <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
@@ -284,7 +316,7 @@ const situacao = (insc) =>
 
 // Caixa "Peça votos aos seus clientes": mensagem pronta + WhatsApp, status,
 // copiar e placa com QR Code. Usada no fim da inscrição.
-function PedirVotos({ nome }) {
+function PedirVotos({ nome, enqueteId = null }) {
   const [achado, setAchado] = useState(undefined); // undefined = procurando, null = não achou
   const [texto, setTexto] = useState("");
   const [copiado, setCopiado] = useState(false);
@@ -292,10 +324,10 @@ function PedirVotos({ nome }) {
   useEffect(() => {
     if (!supabaseConfigurado) { setAchado(null); return; }
     let vivo = true;
-    acharComercioNaVotacao(supabase, nome).then((r) => {
+    acharComercioNaVotacao(supabase, nome, enqueteId).then((r) => {
       if (!vivo) return;
       setAchado(r);
-      const link = r?.link || `${window.location.origin}/#/votacao`;
+      const link = r?.link || `${window.location.origin}/#/votacao${enqueteId ? "-" + enqueteId : ""}`;
       setTexto(mensagemPedirVotos({ nome, link, eq: r?.eq }));
     });
     return () => { vivo = false; };
@@ -312,7 +344,7 @@ function PedirVotos({ nome }) {
 
   return (
     <div className="mt-6 text-left rounded-2xl p-4" style={{ background: "rgba(11,30,74,.55)", border: "1px solid rgba(227,194,122,.45)" }}>
-      <p className="font-display font-extrabold text-base" style={{ color: OURO }}>📣 Agora peça votos aos seus clientes!</p>
+      <p className="font-display font-extrabold text-base" style={{ color: OURO }}>📣 Agora peça votos {enqueteId ? "aos colegas" : "aos seus clientes"}!</p>
       <p className="font-body text-xs mt-1" style={{ color: "rgba(251,243,224,.8)" }}>A mensagem já vem com o link direto do seu comércio na votação. Dá pra mudar o texto antes de mandar.</p>
       <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} className="w-full mt-3 font-body text-sm rounded-xl px-3 py-2.5 outline-none" style={{ background: "#fff", color: NAVY }} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
@@ -335,7 +367,7 @@ function PedirVotos({ nome }) {
 // marcada com "Recebe as inscrições" é atualizada sozinha pelo banco.
 const INSC_VAZIA = { nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "", fotos: [], video_url: "", empresa_id: "" };
 
-function FormInscricaoAdmin({ inicial, empresas = [], onSalvo, onCancelar, notificar, cor, linha }) {
+function FormInscricaoAdmin({ inicial, empresas = [], enqueteAlvo = null, onSalvo, onCancelar, notificar, cor, linha }) {
   const [f, setF] = useState(() => ({ ...INSC_VAZIA, ...inicial, fotos: inicial?.fotos || [] }));
   const [salvando, setSalvando] = useState(false);
   const [enviando, setEnviando] = useState("");
@@ -404,7 +436,7 @@ function FormInscricaoAdmin({ inicial, empresas = [], onSalvo, onCancelar, notif
     setSalvando(true);
     const q = editando
       ? supabase.from("iluminado_inscricoes").update(registro).eq("id", inicial.id).select().single()
-      : supabase.from("iluminado_inscricoes").insert({ ...registro, status: "aprovada" }).select().single();
+      : supabase.from("iluminado_inscricoes").insert({ ...registro, status: "aprovada", ...(enqueteAlvo ? { enquete_id: enqueteAlvo } : {}) }).select().single();
     const { data, error } = await q;
     setSalvando(false);
     if (error) { setErro(/row-level|policy/i.test(error.message) ? "Sem permissão: entre como admin." : error.message); return; }
@@ -467,8 +499,13 @@ function FormInscricaoAdmin({ inicial, empresas = [], onSalvo, onCancelar, notif
   );
 }
 
-export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
+export function AdminInscricoesIluminado({ onPorNaVotacao, votacoes = [], empresas = [], notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
   const [lista, setLista] = useState(null);
+  const internas = votacoes.filter((v) => v.interna);
+  const [daVotacao, setDaVotacao] = useState("todas"); // "todas" | "publica" | id de votação interna
+  const idsInternas = new Set(internas.map((v) => v.id));
+  const nomeVotacao = (id) => String(votacoes.find((v) => v.id === id)?.pergunta || "").split(/\s[—–-]\s/)[0];
+  const alvoCadastro = idsInternas.has(daVotacao) ? daVotacao : null;
   const [formAberto, setFormAberto] = useState(null); // null | "novo" | inscrição em edição
   const [erro, setErro] = useState("");
   const [filtro, setFiltro] = useState("todas");
@@ -546,12 +583,12 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
     try {
       let eq = null, idx = -1;
       if (insc.enquete_id) {
-        const { data } = await supabase.from("enquetes").select("id, pergunta, opcoes, inicia_em, encerra_em").eq("id", insc.enquete_id).single();
+        const { data } = await supabase.from("enquetes").select("*").eq("id", insc.enquete_id).single();
         if (data) { eq = data; idx = (data.opcoes || []).findIndex((o) => o.inscricao_id === insc.id); }
       }
       const link = eq && idx >= 0 ? linkDoComercio(eq.id, idx) : `${window.location.origin}/#/votacao`;
       const pedido = mensagemPedirVotos({ nome: insc.nome_comercio, link, eq });
-      const texto = `Olá, ${String(insc.responsavel || "").split(" ")[0] || "tudo bem"}! 🎄\nA inscrição do *${insc.nome_comercio}* no Comércio Iluminado está confirmada ✅\n\nSeu link direto na votação: ${link}\n\nAbaixo vai uma mensagem pronta pra você mandar aos seus clientes e postar no status:\n\n----------\n${pedido}`;
+      const texto = `Olá, ${String(insc.responsavel || "").split(" ")[0] || "tudo bem"}! 🎄\nA inscrição do *${insc.nome_comercio}* ${eq?.interna ? ` na votação ${String(eq.pergunta || "").split(/\s[—–-]\s/)[0]}` : " no Comércio Iluminado"} está confirmada ✅\n\nSeu link direto na votação: ${link}\n\nAbaixo vai uma mensagem pronta pra você mandar ${eq?.interna ? "aos colegas" : "aos seus clientes"} e postar no status:\n\n----------\n${pedido}`;
       const url = linkWhatsApp(texto, insc.whatsapp);
       if (janela) janela.location.href = url; else window.location.href = url;
     } catch (err) {
@@ -561,14 +598,20 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
   };
 
   const copiar = (t, msg) => { navigator.clipboard?.writeText(t); notificar(msg); };
-  const visiveis = (lista || []).filter((x) => filtro === "todas" || (filtro === "na" ? x.status !== "recusada" : x.status === filtro));
+  const daVotacaoOk = (x) => daVotacao === "todas" || (daVotacao === "publica" ? !idsInternas.has(x.enquete_id) : x.enquete_id === daVotacao);
+  const visiveis = (lista || []).filter((x) => daVotacaoOk(x) && (filtro === "todas" || (filtro === "na" ? x.status !== "recusada" : x.status === filtro)));
   const contagem = (s) => (lista || []).filter((x) => x.status === s).length;
 
   return (
     <div className="rounded-2xl border p-4 mb-6 max-w-2xl" style={{ borderColor: linha }}>
-      <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>✨ Comércio Iluminado — links</p>
+      <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>✨ Links de inscrição e votação</p>
+      {internas.length > 0 && <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>🔒 = votação interna: só quem recebe o link entra. Não aparece no site.</p>}
       <div className="grid sm:grid-cols-2 gap-2 mt-3">
-        {[["Inscrição dos comerciantes", link, "#/iluminado"], ["Votação aberta ao público", linkVoto, "#/votacao"]].map(([rot, url, href]) => (
+        {[["Inscrição dos comerciantes", link, "#/iluminado"], ["Votação aberta ao público", linkVoto, "#/votacao"],
+          ...internas.flatMap((v) => [
+            [`🔒 Inscrição — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/inscricao-${v.id}`, `#/inscricao-${v.id}`],
+            [`🔒 Votação — ${nomeVotacao(v.id)}`, `${window.location.origin}/#/votacao-${v.id}`, `#/votacao-${v.id}`],
+          ])].map(([rot, url, href]) => (
           <div key={rot} className="rounded-xl border p-3" style={{ borderColor: linha, background: "#F4F7FA" }}>
             <p className="font-body text-xs font-bold" style={{ color: "#243447" }}>{rot}</p>
             <p className="font-body text-[11px] break-all mt-0.5" style={{ color: cor }}>{url}</p>
@@ -590,12 +633,19 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
         </div>
       </div>
 
+      {internas.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-3">
+          {[["todas", "Todas as votações"], ["publica", "Comércio Iluminado"], ...internas.map((v) => [v.id, `🔒 ${nomeVotacao(v.id)}`])].map(([id, rot]) => (
+            <button key={id} type="button" onClick={() => setDaVotacao(id)} className="font-body text-[11px] font-bold px-2.5 py-1 rounded-full border" style={{ borderColor: daVotacao === id ? cor : linha, color: daVotacao === id ? cor : "#66768A", background: daVotacao === id ? "#EAF3FA" : "#fff" }}>{rot}</button>
+          ))}
+        </div>
+      )}
       {formAberto === null ? (
         <button type="button" onClick={() => setFormAberto("novo")} className="mt-3 font-body text-xs font-bold px-3 py-2 rounded-lg text-white flex items-center gap-1.5" style={{ background: cor }}>
-          <Plus size={13} /> Cadastrar comércio (do Conecta ou novo)
+          <Plus size={13} /> {alvoCadastro ? `Cadastrar em “${nomeVotacao(alvoCadastro)}”` : "Cadastrar comércio (do Conecta ou novo)"}
         </button>
       ) : formAberto === "novo" && (
-        <FormInscricaoAdmin key="novo" inicial={null} empresas={empresas} notificar={notificar} cor={cor} linha={linha}
+        <FormInscricaoAdmin key="novo" inicial={null} empresas={alvoCadastro ? [] : empresas} enqueteAlvo={alvoCadastro} notificar={notificar} cor={cor} linha={linha}
           onCancelar={() => setFormAberto(null)}
           onSalvo={(d) => { setLista((l) => [d, ...(l || [])]); setFormAberto(null); }} />
       )}
@@ -630,6 +680,7 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notifi
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>{insc.nome_comercio}</p>
+                  {idsInternas.has(insc.enquete_id) && <p className="font-body text-[10px] font-bold" style={{ color: "#8A5A12" }}>🔒 {nomeVotacao(insc.enquete_id)}</p>}
                   <p className="font-body text-[11px]" style={{ color: "#66768A" }}>
                     {insc.responsavel} · {insc.whatsapp}{insc.endereco ? ` · ${insc.endereco}` : ""} · {new Date(insc.criado_em).toLocaleDateString("pt-BR")}
                   </p>

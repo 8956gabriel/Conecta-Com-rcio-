@@ -17,14 +17,14 @@ export async function imprimirPlacas(eq, itens) {
     const qr = await QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0B1E4A", light: "#FFFFFF" } });
     return `
       <section class="placa">
-        <img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />
-        <p class="chamada">VOTE NESTA VITRINE!</p>
+        ${eq.interna ? `<p class="titulo-int">${esc(String(eq.pergunta || "").split(/\s[—–-]\s/)[0])}</p>` : `<img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />`}
+        <p class="chamada">${eq.interna ? `VOTE NESTA ${esc(String(eq.nome_item || "decoração").toUpperCase())}!` : "VOTE NESTA VITRINE!"}</p>
         <h1>${esc(o.texto)}</h1>
         ${o.titulo ? `<p class="titulo">“${esc(o.titulo)}”</p>` : ""}
         <div class="qr"><img src="${qr}" alt="QR Code" /></div>
         <ol>
           <li>Aponte a câmera do celular para o código</li>
-          <li>Toque em <b>Escolher este comércio</b></li>
+          <li>Toque em <b>${eq.interna ? `Escolher esta ${esc(eq.nome_item || "decoração")}` : "Escolher este comércio"}</b></li>
           <li>Confirme o seu voto — sem cadastro, 1 voto por celular</li>
         </ol>
         ${eq.encerra_em ? `<p class="prazo">Votação até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}</p>` : ""}
@@ -33,7 +33,7 @@ export async function imprimirPlacas(eq, itens) {
       </section>`;
   }));
   janela.document.open();
-  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />
+  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" />
 <title>Placas — ${esc(eq.pergunta)}</title>
 <style>
   @page { size: A4 portrait; margin: 0; }
@@ -43,6 +43,7 @@ export async function imprimirPlacas(eq, itens) {
     background: radial-gradient(ellipse at top, #13306E 0%, #0B1E4A 60%, #081536 100%); display: flex; flex-direction: column; align-items: center;
     page-break-after: always; break-after: page; border: 3mm solid #E3C27A; }
   .logo { width: 62mm; }
+  .titulo-int { margin: 8mm 0 2mm; font-family: 'Great Vibes', cursive; font-size: 40pt; line-height: 1.1; color: #FBF3E0; text-shadow: 0 0 6mm rgba(227,194,122,.4); }
   .chamada { margin: 4mm 0 0; font-weight: 900; letter-spacing: .08em; font-size: 15pt; color: #E3C27A; }
   h1 { margin: 3mm 0 0; font-size: 32pt; line-height: 1.1; color: #FBF3E0; }
   .titulo { margin: 2mm 0 0; font-size: 14pt; font-style: italic; color: rgba(251,243,224,.85); }
@@ -81,6 +82,18 @@ const quandoAbre = (eq) => {
 export function mensagemPedirVotos({ nome, link, eq }) {
   const votacao = String(eq?.pergunta || "Comércio Iluminado").split(/\s[—–-]\s/)[0];
   const ate = eq?.encerra_em ? `\n🗓️ Vale até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}.` : "";
+  if (eq?.interna) {
+    const item = eq.nome_item || "decoração";
+    return `🎄✨ A *${nome}* está participando da votação *${votacao}*!
+
+Capricharam na decoração de Natal e o seu voto faz toda a diferença 💛
+
+👉 Vote aqui: ${link}
+
+É rapidinho: abra o link, toque em *Escolher esta ${item}* e confirme. Sem cadastro, 1 voto por celular.${quandoAbre(eq)}${ate}
+
+Obrigado! 🙏`;
+  }
   return `🎄✨ O *${nome}* está participando do *${votacao}*!
 
 Nossa decoração de Natal está concorrendo à vitrine mais bonita da cidade e o seu voto faz toda a diferença 💛
@@ -93,12 +106,12 @@ Obrigado pelo carinho! 🙏`;
 }
 
 // Acha o comércio na votação pública pelo nome (logo depois da inscrição)
-export async function acharComercioNaVotacao(supabase, nome) {
-  const { data, error } = await supabase.rpc("enquetes_publicas");
+export async function acharComercioNaVotacao(supabase, nome, enqueteId = null) {
+  const { data, error } = enqueteId ? await supabase.rpc("enquetes_publicas", { p_incluir: enqueteId }) : await supabase.rpc("enquetes_publicas");
   if (error || !data) return null;
   const alvo = String(nome || "").trim().toLowerCase();
   for (const eq of data) {
-    if (!eq.ativa) continue;
+    if (!eq.ativa || (enqueteId && eq.id !== enqueteId)) continue;
     const idx = (eq.opcoes || []).findIndex((o) => !o.oculta && String(o.texto || "").trim().toLowerCase() === alvo);
     if (idx >= 0) return { eq, idx, link: linkDoComercio(eq.id, idx) };
   }
