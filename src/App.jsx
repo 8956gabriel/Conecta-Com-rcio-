@@ -6969,7 +6969,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         {tab === "promocoes" && (
           <div>
             <SectionHeader eyebrow="Ofertas" title="Cadastrar promoção" sub="Escolha um produto já publicado e defina o desconto" />
-            <AdminOfertasRelampago notificar={notificar} />
+            <AdminOfertasRelampago notificar={notificar} empresas={listaEmpresas.filter((e) => e.status === "aprovada" && !String(e.id).startsWith("demo-")).sort((a, b) => String(a.nome).localeCompare(String(b.nome)))} />
             <form onSubmit={publicarPromocao} className="rounded-2xl border p-5 grid sm:grid-cols-2 gap-3 max-w-lg mb-6" style={{ borderColor: C.line }}>
               <select value={novaPromocao.produto_id} onChange={(e) => setNovaPromocao((v) => ({ ...v, produto_id: e.target.value }))}
                 className="font-body text-sm border rounded-lg px-3 py-2.5 outline-none sm:col-span-2 bg-white" style={{ borderColor: C.line }}>
