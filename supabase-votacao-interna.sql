@@ -8,13 +8,15 @@
 -- - Inscrição própria por link (#/inscricao-<id>): a inscrição vai direto
 --   para aquela votação (não se mistura com o Comércio Iluminado).
 -- - enquetes.nome_item: como chamar cada participante (ex.: "sala").
--- - Cria a votação "Sala mais bonita da Prefeitura 2026" (interna, aguardando
+-- - enquetes.logo_url: logo própria da votação (ex.: Sala Iluminada).
+-- - Cria a votação "Sala Iluminada 2026" (interna, aguardando
 --   largada, resultado só para o admin), se ainda não existir.
 -- =============================================================================
 
 alter table public.enquetes
   add column if not exists interna boolean not null default false,
-  add column if not exists nome_item text;
+  add column if not exists nome_item text,
+  add column if not exists logo_url text;
 
 -- Leitura pública: esconde as internas, a não ser a que veio pelo link
 drop function if exists public.enquetes_publicas();
@@ -23,7 +25,7 @@ create function public.enquetes_publicas(p_incluir uuid default null)
 returns table (
   id uuid, pergunta text, descricao text, opcoes jsonb, ativa boolean,
   exigir_localizacao boolean, encerra_em timestamptz, mostrar_resultado boolean, criada_em timestamptz,
-  inicia_em timestamptz, interna boolean, nome_item text, recebe_iluminado boolean
+  inicia_em timestamptz, interna boolean, nome_item text, recebe_iluminado boolean, logo_url text
 )
 language sql
 security definer
@@ -33,7 +35,7 @@ as $$
          case when e.mostrar_resultado then e.opcoes
               else coalesce((select jsonb_agg(o - 'votos' order by ord) from jsonb_array_elements(e.opcoes) with ordinality as t(o, ord)), '[]'::jsonb) end,
          e.ativa, e.exigir_localizacao, e.encerra_em, e.mostrar_resultado, e.criada_em, e.inicia_em,
-         e.interna, e.nome_item, e.recebe_iluminado
+         e.interna, e.nome_item, e.recebe_iluminado, e.logo_url
   from public.enquetes e
   where not e.interna or e.id = p_incluir
   order by e.criada_em desc;
@@ -191,9 +193,15 @@ $$;
 grant execute on function public.inscrever_iluminado(text, text, text, text, text, text, text, text, jsonb, text, uuid) to anon, authenticated;
 
 -- Cria a votação interna da Prefeitura (se ainda não existir)
-insert into public.enquetes (pergunta, descricao, opcoes, ativa, exigir_localizacao, raio_km, encerra_em, mostrar_resultado, recebe_iluminado, interna, nome_item, inicia_em)
-select 'Sala mais bonita da Prefeitura 2026 — vote na decoração mais bonita',
-       'Votação interna entre as salas e repartições da Prefeitura de Ivatuba.',
+insert into public.enquetes (pergunta, descricao, opcoes, ativa, exigir_localizacao, raio_km, encerra_em, mostrar_resultado, recebe_iluminado, interna, nome_item, inicia_em, logo_url)
+select 'Sala Iluminada 2026 — vote na sala mais bonita da Prefeitura',
+       'Votação interna entre as salas e repartições da Prefeitura de Ivatuba. Escolha a decoração de Natal mais bonita.',
        '[]'::jsonb, true, false, 12, '2026-12-22 23:59:59-03'::timestamptz, false, true, true, 'sala',
-       '2100-01-01T00:00:00Z'::timestamptz
-where not exists (select 1 from public.enquetes where interna and pergunta ilike 'Sala mais bonita%');
+       '2100-01-01T00:00:00Z'::timestamptz, '/sala-iluminada-logo.webp'
+where not exists (select 1 from public.enquetes where interna and (pergunta ilike 'Sala mais bonita%' or pergunta ilike 'Sala Iluminada%'));
+
+-- Se a votação já tinha sido criada antes, põe a logo e o nome Sala Iluminada
+update public.enquetes
+   set logo_url = '/sala-iluminada-logo.webp',
+       pergunta = 'Sala Iluminada 2026 — vote na sala mais bonita da Prefeitura'
+ where interna and pergunta ilike 'Sala mais bonita da Prefeitura%' and logo_url is null;

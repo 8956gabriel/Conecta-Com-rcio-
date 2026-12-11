@@ -17,7 +17,7 @@ export async function imprimirPlacas(eq, itens) {
     const qr = await QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0B1E4A", light: "#FFFFFF" } });
     return `
       <section class="placa">
-        ${eq.interna ? `<p class="titulo-int">${esc(String(eq.pergunta || "").split(/\s[—–-]\s/)[0])}</p>` : `<img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />`}
+        ${eq.logo_url ? `<img class="logo" src="${/^https?:/.test(eq.logo_url) ? eq.logo_url : origem + eq.logo_url}" alt="" />` : eq.interna ? `<p class="titulo-int">${esc(String(eq.pergunta || "").split(/\s[—–-]\s/)[0])}</p>` : `<img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />`}
         <p class="chamada">${eq.interna ? `VOTE NESTA ${esc(String(eq.nome_item || "decoração").toUpperCase())}!` : "VOTE NESTA VITRINE!"}</p>
         <h1>${esc(o.texto)}</h1>
         ${o.titulo ? `<p class="titulo">“${esc(o.titulo)}”</p>` : ""}

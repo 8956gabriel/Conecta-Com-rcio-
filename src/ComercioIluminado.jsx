@@ -69,14 +69,15 @@ export function LogosRealizacao({ compacto = false, className = "" }) {
   );
 }
 
-export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false }) {
+export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false, logo = null }) {
   useFonteCursiva();
   return (
     <header className="text-center">
       <LogosRealizacao compacto className="mb-5" />
-      {!semEnfeite && <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
+      {logo && <img src={logo} alt={titulo} className="mx-auto w-60 md:w-72 select-none" style={{ filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
+      {!logo && !semEnfeite && <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
         style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
-      {semEnfeite && <p className="text-5xl mt-2 select-none" aria-hidden>🎄</p>}
+      {!logo && semEnfeite && <p className="text-5xl mt-2 select-none" aria-hidden>🎄</p>}
       <h1 className="text-5xl md:text-6xl leading-[1.05] mt-1" style={tituloCursivo}>{titulo}</h1>
       {subtitulo && <p className="font-body font-extrabold uppercase text-sm md:text-base mt-4 tracking-wide" style={{ color: CREME }}>{subtitulo}</p>}
       {texto && <p className="font-body text-sm mt-2 leading-relaxed" style={{ color: "rgba(251,243,224,.82)" }}>{texto}</p>}
@@ -200,7 +201,7 @@ export function PaginaInscricaoIluminado() {
     <FundoNatal>
       <div className="max-w-xl mx-auto px-4 pt-10 pb-16">
         {interno ? (
-          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos
+          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos logo={alvo?.logo_url || null}
             subtitulo={`Inscreva a sua ${item}!`}
             texto={alvo?.descricao || `Capriche na decoração de Natal e inscreva a sua ${item}. Depois é só pedir votos aos colegas.`} />
         ) : (
