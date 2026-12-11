@@ -5,7 +5,7 @@
 // A votação em si continua em #/votacao (PaginaVotacao, no App.jsx).
 // =============================================================================
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video } from "lucide-react";
+import { CheckCircle2, Camera, Trash2, Vote, Trophy, CalendarDays, Sparkles, MessageCircle, Copy, Video, Pencil, Plus, X } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
 
 export const NAVY = "#0B1E4A";
@@ -241,8 +241,147 @@ const situacao = (insc) =>
   : insc.enquete_id ? { rotulo: "Na votação", bg: "#E7F6EE", cor: "#1E8E5A" }
   : { rotulo: "Sem votação aberta", bg: "#FFF6E9", cor: "#8A5A12" };
 
-export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
+// Formulário do admin: cadastrar um comércio na votação (do zero ou puxando
+// um comerciante já cadastrado no Conecta) e editar qualquer inscrição,
+// inclusive as que chegaram pelo link #/iluminado. Salvou → a votação
+// marcada com "Recebe as inscrições" é atualizada sozinha pelo banco.
+const INSC_VAZIA = { nome_comercio: "", responsavel: "", whatsapp: "", endereco: "", instagram: "", titulo: "", legenda: "", promocao: "", fotos: [], video_url: "", empresa_id: "" };
+
+function FormInscricaoAdmin({ inicial, empresas = [], onSalvo, onCancelar, notificar, cor, linha }) {
+  const [f, setF] = useState(() => ({ ...INSC_VAZIA, ...inicial, fotos: inicial?.fotos || [] }));
+  const [salvando, setSalvando] = useState(false);
+  const [enviando, setEnviando] = useState("");
+  const [erro, setErro] = useState("");
+  const muda = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const editando = !!inicial?.id;
+
+  const puxarDoConecta = (id) => {
+    const emp = empresas.find((x) => String(x.id) === String(id));
+    if (!emp) return;
+    const fotos = [emp.banner_url, ...(emp.fotos_urls || []), emp.logo_url].filter(Boolean);
+    setF((x) => ({
+      ...x,
+      empresa_id: String(emp.id),
+      nome_comercio: emp.nome || x.nome_comercio,
+      responsavel: x.responsavel || emp.responsavel || emp.nome_responsavel || "",
+      whatsapp: emp.whatsapp || x.whatsapp,
+      endereco: [emp.endereco, emp.bairro].filter(Boolean).join(" - ") || x.endereco,
+      instagram: emp.instagram || x.instagram,
+      legenda: x.legenda || emp.descricao || "",
+      fotos: x.fotos.length ? x.fotos : [...new Set(fotos)].slice(0, MAX_FOTOS),
+    }));
+  };
+
+  const enviar = async (e, tipo) => {
+    const arquivos = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!arquivos.length) return;
+    setErro("");
+    setEnviando(tipo);
+    try {
+      if (tipo === "video") {
+        if (arquivos[0].size > 50 * 1024 * 1024) throw new Error("Vídeo muito grande (máx. 50 MB).");
+        const url = await enviarArquivo(arquivos[0]);
+        muda("video_url", url);
+      } else {
+        const livres = MAX_FOTOS - f.fotos.length;
+        if (livres <= 0) throw new Error(`Máximo de ${MAX_FOTOS} fotos.`);
+        const urls = [];
+        for (const a of arquivos.slice(0, livres)) urls.push(await enviarArquivo(a));
+        setF((x) => ({ ...x, fotos: [...x.fotos, ...urls] }));
+      }
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setEnviando("");
+    }
+  };
+
+  const salvar = async (e) => {
+    e.preventDefault();
+    setErro("");
+    if (!f.nome_comercio.trim()) { setErro("Informe o nome do comércio."); return; }
+    const registro = {
+      nome_comercio: f.nome_comercio.trim(),
+      responsavel: f.responsavel.trim() || "Cadastrado pelo admin",
+      whatsapp: f.whatsapp.trim() || "-",
+      endereco: f.endereco.trim() || null,
+      instagram: f.instagram.trim() || null,
+      titulo: f.titulo.trim() || null,
+      legenda: f.legenda.trim() || null,
+      promocao: f.promocao.trim() || null,
+      fotos: f.fotos,
+      video_url: f.video_url || null,
+    };
+    setSalvando(true);
+    const q = editando
+      ? supabase.from("iluminado_inscricoes").update(registro).eq("id", inicial.id).select().single()
+      : supabase.from("iluminado_inscricoes").insert({ ...registro, status: "aprovada" }).select().single();
+    const { data, error } = await q;
+    setSalvando(false);
+    if (error) { setErro(/row-level|policy/i.test(error.message) ? "Sem permissão: entre como admin." : error.message); return; }
+    notificar(editando ? `${data.nome_comercio} atualizado — a votação já mostra as mudanças.` : `${data.nome_comercio} cadastrado e já está na votação.`);
+    onSalvo(data, editando);
+  };
+
+  const campo = "font-body text-sm border rounded-lg px-3 py-2 outline-none w-full bg-white";
+  return (
+    <form onSubmit={salvar} className="rounded-xl border-2 p-3 mt-3 flex flex-col gap-2" style={{ borderColor: cor, background: "#F8FBFE" }}>
+      <div className="flex items-center justify-between">
+        <p className="font-display font-bold text-sm" style={{ color: "#243447" }}>{editando ? `Editando: ${inicial.nome_comercio}` : "Cadastrar comércio na votação"}</p>
+        <button type="button" onClick={onCancelar} aria-label="Fechar" style={{ color: "#66768A" }}><X size={16} /></button>
+      </div>
+      {!editando && (
+        <label className="font-body text-xs font-bold" style={{ color: "#243447" }}>Puxar direto do Conecta (comerciante já cadastrado)
+          <select value={f.empresa_id} onChange={(e) => puxarDoConecta(e.target.value)} className={`${campo} mt-1`} style={{ borderColor: linha }}>
+            <option value="">{empresas.length ? "Escolha um comerciante..." : "Nenhum comerciante carregado"}</option>
+            {empresas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+          </select>
+          <span className="block font-normal text-[11px] mt-0.5" style={{ color: "#8896A6" }}>Preenche nome, WhatsApp, endereço, Instagram e fotos. Dá pra ajustar tudo abaixo.</span>
+        </label>
+      )}
+      <div className="grid sm:grid-cols-2 gap-2">
+        <input value={f.nome_comercio} onChange={(e) => muda("nome_comercio", e.target.value)} placeholder="Nome do comércio *" className={campo} style={{ borderColor: linha }} />
+        <input value={f.responsavel} onChange={(e) => muda("responsavel", e.target.value)} placeholder="Responsável" className={campo} style={{ borderColor: linha }} />
+        <input value={f.whatsapp} onChange={(e) => muda("whatsapp", e.target.value)} placeholder="WhatsApp" className={campo} style={{ borderColor: linha }} />
+        <input value={f.instagram || ""} onChange={(e) => muda("instagram", e.target.value)} placeholder="Instagram" className={campo} style={{ borderColor: linha }} />
+      </div>
+      <input value={f.endereco || ""} onChange={(e) => muda("endereco", e.target.value)} placeholder="Endereço" className={campo} style={{ borderColor: linha }} />
+      <input value={f.titulo || ""} onChange={(e) => muda("titulo", e.target.value)} placeholder='Título da decoração (ex.: "Natal Encantado")' className={campo} style={{ borderColor: linha }} />
+      <textarea value={f.legenda || ""} onChange={(e) => muda("legenda", e.target.value)} rows={3} placeholder="Legenda / história da decoração" className={campo} style={{ borderColor: linha }} />
+      <input value={f.promocao || ""} onChange={(e) => muda("promocao", e.target.value)} placeholder="🎁 Promoção de Natal (opcional)" className={campo} style={{ borderColor: linha }} />
+      <div className="flex gap-1.5 flex-wrap">
+        {f.fotos.map((u, i) => (
+          <div key={u} className="relative">
+            <img src={u} alt="" className="w-16 h-16 rounded-lg object-cover border" style={{ borderColor: linha }} />
+            {i === 0 && <span className="absolute bottom-0.5 left-0.5 font-body text-[9px] font-bold px-1 rounded text-white" style={{ background: cor }}>capa</span>}
+            <button type="button" onClick={() => muda("fotos", f.fotos.filter((x) => x !== u))} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border flex items-center justify-center" style={{ borderColor: linha, color: "#B4462F" }} aria-label="Remover foto"><X size={11} /></button>
+          </div>
+        ))}
+        {f.fotos.length < MAX_FOTOS && (
+          <label className="w-16 h-16 rounded-lg border-2 border-dashed flex flex-col items-center justify-center cursor-pointer font-body text-[10px] font-bold" style={{ borderColor: linha, color: cor }}>
+            <Camera size={15} />{enviando === "foto" ? "..." : "foto"}
+            <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => enviar(e, "foto")} />
+          </label>
+        )}
+        <label className="w-16 h-16 rounded-lg border-2 border-dashed flex flex-col items-center justify-center cursor-pointer font-body text-[10px] font-bold" style={{ borderColor: f.video_url ? cor : linha, color: cor }}>
+          <Video size={15} />{enviando === "video" ? "..." : f.video_url ? "trocar" : "vídeo"}
+          <input type="file" accept="video/*" className="hidden" onChange={(e) => enviar(e, "video")} />
+        </label>
+        {f.video_url && <button type="button" onClick={() => muda("video_url", "")} className="font-body text-[11px] self-center" style={{ color: "#B4462F" }}>remover vídeo</button>}
+      </div>
+      {erro && <p className="font-body text-xs" style={{ color: "#B4462F" }}>{erro}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={salvando || !!enviando} className="font-body text-xs font-bold px-4 py-2 rounded-lg text-white disabled:opacity-60" style={{ background: cor }}>{salvando ? "Salvando..." : editando ? "Salvar alterações" : "Cadastrar e pôr na votação"}</button>
+        <button type="button" onClick={onCancelar} className="font-body text-xs font-bold px-3 py-2 rounded-lg border" style={{ borderColor: linha, color: "#425A70" }}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+export function AdminInscricoesIluminado({ onPorNaVotacao, empresas = [], notificar = () => {}, cor = "#165D99", linha = "#E1E8EF" }) {
   const [lista, setLista] = useState(null);
+  const [formAberto, setFormAberto] = useState(null); // null | "novo" | inscrição em edição
   const [erro, setErro] = useState("");
   const [filtro, setFiltro] = useState("todas");
   const link = `${window.location.origin}/#/iluminado`;
@@ -313,6 +452,16 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
         </div>
       </div>
 
+      {formAberto === null ? (
+        <button type="button" onClick={() => setFormAberto("novo")} className="mt-3 font-body text-xs font-bold px-3 py-2 rounded-lg text-white flex items-center gap-1.5" style={{ background: cor }}>
+          <Plus size={13} /> Cadastrar comércio (do Conecta ou novo)
+        </button>
+      ) : formAberto === "novo" && (
+        <FormInscricaoAdmin key="novo" inicial={null} empresas={empresas} notificar={notificar} cor={cor} linha={linha}
+          onCancelar={() => setFormAberto(null)}
+          onSalvo={(d) => { setLista((l) => [d, ...(l || [])]); setFormAberto(null); }} />
+      )}
+
       {erro && <p className="font-body text-xs mt-3" style={{ color: "#B4462F" }}>{erro}</p>}
       {lista === null && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Carregando...</p>}
       {lista && !erro && visiveis.length === 0 && <p className="font-body text-xs mt-3" style={{ color: "#66768A" }}>Nenhuma inscrição {filtro === "todas" ? "ainda" : "nesse filtro"}. Divulgue o link de inscrição.</p>}
@@ -321,6 +470,13 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
         {visiveis.map((insc) => {
           const st = situacao(insc);
           const zap = (insc.whatsapp || "").replace(/\D/g, "");
+          if (formAberto && formAberto !== "novo" && formAberto.id === insc.id) {
+            return (
+              <FormInscricaoAdmin key={insc.id} inicial={insc} empresas={empresas} notificar={notificar} cor={cor} linha={linha}
+                onCancelar={() => setFormAberto(null)}
+                onSalvo={(d) => { setLista((l) => l.map((x) => (x.id === d.id ? d : x))); setFormAberto(null); }} />
+            );
+          }
           return (
             <div key={insc.id} className="rounded-xl border p-3" style={{ borderColor: linha }}>
               <div className="flex items-start justify-between gap-2">
@@ -346,14 +502,15 @@ export function AdminInscricoesIluminado({ onPorNaVotacao, notificar = () => {},
                   ? <button type="button" onClick={() => mudarStatus(insc, "aprovada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: "#1E8E5A", color: "#1E8E5A" }}>Voltar para a votação</button>
                   : <button type="button" onClick={() => mudarStatus(insc, "recusada")} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border" style={{ borderColor: linha, color: "#B4462F" }}>Tirar da votação</button>}
                 {!insc.enquete_id && insc.status !== "recusada" && <button type="button" onClick={() => porNaVotacao(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-white flex items-center gap-1" style={{ background: cor }}><Vote size={12} /> Pôr no formulário</button>}
-                {zap && <a href={`https://wa.me/${zap.length <= 11 ? "55" + zap : zap}`} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#1E8E5A" }}><MessageCircle size={12} /> WhatsApp</a>}
+                <button type="button" onClick={() => setFormAberto(insc)} className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: cor }}><Pencil size={12} /> Editar</button>
+                {zap.length >= 10 && <a href={`https://wa.me/${zap.length <= 11 ? "55" + zap : zap}`} target="_blank" rel="noreferrer" className="font-body text-[11px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center gap-1" style={{ borderColor: linha, color: "#1E8E5A" }}><MessageCircle size={12} /> WhatsApp</a>}
                 <button type="button" onClick={() => excluir(insc)} className="font-body text-[11px] px-2 py-1.5" style={{ color: "#B4462F" }} aria-label="Excluir"><Trash2 size={13} /></button>
               </div>
             </div>
           );
         })}
       </div>
-      <p className="font-body text-[11px] mt-3" style={{ color: "#8896A6" }}>Cada inscrição entra sozinha na votação marcada com “✨ Recebe as inscrições do Comércio Iluminado”. “Tirar da votação” esconde o comércio na hora (os votos dele ficam guardados).</p>
+      <p className="font-body text-[11px] mt-3" style={{ color: "#8896A6" }}>Cada inscrição — pelo link ou cadastrada aqui pelo admin — entra sozinha na votação marcada com “✨ Recebe as inscrições do Comércio Iluminado”. Editou aqui, a votação atualiza na hora. “Tirar da votação” esconde o comércio na hora (os votos dele ficam guardados).</p>
     </div>
   );
 }
