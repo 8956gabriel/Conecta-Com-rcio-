@@ -40,6 +40,8 @@ import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
 import HojeEmIvatuba, { AdminPlantao } from "./HojeEmIvatuba.jsx";
 import RelatorioComerciante, { JanelaRelatorioComerciante } from "./RelatorioComerciante.jsx";
 import { imagemCompativel } from "./shared/imagemCompativel";
+import { generoItem, concursoPersonalizado } from "./placaVotacao";
+import { TEMAS } from "./ComercioIluminado.jsx";
 import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, LogosRealizacao, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
 const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
 
@@ -4906,7 +4908,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   // Enquetes — cadastro real (pergunta + opções) e encerrar/reabrir.
   // -------------------------------------------------------------------------
   const [enquetesAdmin, setEnquetesAdmin] = useState(null);
-  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "", interna: false, nome_item: "", logo_url: "" };
+  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "", interna: false, nome_item: "", logo_url: "", tema: "natal" };
   const [confirmandoZerar, setConfirmandoZerar] = useState(null);
   const [novaEnquete, setNovaEnquete] = useState(ENQUETE_VAZIA);
   const [enviandoFotoOpcao, setEnviandoFotoOpcao] = useState(null);
@@ -4957,6 +4959,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       mostrar_resultado: !!eq.mostrar_resultado,
       recebe_iluminado: !!eq.recebe_iluminado,
       interna: !!eq.interna,
+      tema: eq.tema || "natal",
+      _temTema: Object.prototype.hasOwnProperty.call(eq, "tema"), // só grava o tema se a coluna já existir
       nome_item: eq.nome_item || "",
       logo_url: eq.logo_url || "",
       ...largadaParaForm(eq.inicia_em),
@@ -5018,6 +5022,22 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
     setEnquetesAdmin((atual) => (atual ?? []).map((x) => (x.id === eq.id ? data : x)));
     notificar(iniciaEm ? "Votação voltou para “aguardando largada”. O público vê as vitrines, mas ainda não vota." : "🏁 Largada dada! A votação está aberta ao público.");
   };
+  // Modelos prontos de concurso: preenchem o formulário (ajusta e publica)
+  const MODELOS_CONCURSO = [
+    { id: "natal", rotulo: "🎄 Vitrine de Natal", sub: "Comércio Iluminado · público", dados: { pergunta: `Comércio Iluminado ${new Date().getFullYear()} — vote na vitrine mais bonita`, descricao: "Escolha a decoração de Natal mais criativa do comércio da cidade.", recebe_iluminado: true, interna: false, nome_item: "", tema: "natal", exigir_localizacao: true } },
+    { id: "sala", rotulo: "✨ Sala Iluminada", sub: "Interno · salas da Prefeitura", dados: { pergunta: `Sala Iluminada ${new Date().getFullYear()} — vote na sala mais bonita`, descricao: "Votação interna entre as salas e repartições. Escolha a decoração de Natal mais bonita.", recebe_iluminado: true, interna: true, nome_item: "sala", tema: "natal", exigir_localizacao: false, logo_url: "/sala-iluminada-logo.webp" } },
+    { id: "pascoa", rotulo: "🐣 Vitrine de Páscoa", sub: "Público · comércio", dados: { pergunta: `Vitrine de Páscoa ${new Date().getFullYear()} — vote na mais bonita`, descricao: "Os comércios decoraram as vitrines para a Páscoa. Escolha a mais bonita!", recebe_iluminado: true, interna: false, nome_item: "vitrine", tema: "pascoa", exigir_localizacao: true } },
+    { id: "maes", rotulo: "💐 Dia das Mães", sub: "Público · vitrine/homenagem", dados: { pergunta: `Homenagem às Mães ${new Date().getFullYear()} — vote na mais bonita`, descricao: "Vitrines e homenagens do comércio para o Dia das Mães. Vote na que mais emocionou!", recebe_iluminado: true, interna: false, nome_item: "homenagem", tema: "maes", exigir_localizacao: true } },
+    { id: "prato", rotulo: "🍽️ Melhor prato da festa", sub: "Público · barracas e restaurantes", dados: { pergunta: "Melhor prato da festa — vote no seu favorito", descricao: "Provou? Agora vote no prato mais gostoso da festa!", recebe_iluminado: true, interna: false, nome_item: "prato", tema: "festa", exigir_localizacao: true } },
+    { id: "livre", rotulo: "🏆 Concurso livre", sub: "Você define tudo", dados: { pergunta: "", descricao: "", recebe_iluminado: true, interna: false, nome_item: "", tema: "neutro", exigir_localizacao: true } },
+  ];
+  const usarModeloConcurso = (m) => {
+    setEditandoEnqueteId(null);
+    setStatusEnquete("");
+    setNovaEnquete({ ...ENQUETE_VAZIA, opcoes: [], largada: "aguardar", logo_url: "", ...m.dados });
+    formEnqueteRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    notificar(`Modelo “${m.rotulo.replace(/^\S+\s/, "")}” carregado. Ajuste o título e as datas e clique em Publicar votação.`);
+  };
   const cancelarEdicaoEnquete = () => { setEditandoEnqueteId(null); setNovaEnquete(ENQUETE_VAZIA); setStatusEnquete(""); };
   const adicionarComercianteNaEnquete = (id) => {
     const emp = listaEmpresas.find((x) => String(x.id) === String(id));
@@ -5076,7 +5096,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       mostrar_resultado: !!novaEnquete.mostrar_resultado,
       recebe_iluminado: !!novaEnquete.recebe_iluminado,
       inicia_em: largadaParaBanco(novaEnquete),
-      ...(novaEnquete.interna || editandoEnqueteId ? { interna: !!novaEnquete.interna, nome_item: novaEnquete.nome_item.trim() || null, logo_url: novaEnquete.logo_url || null } : {}),
+      ...(novaEnquete.interna || novaEnquete.nome_item || novaEnquete.logo_url || editandoEnqueteId ? { interna: !!novaEnquete.interna, nome_item: novaEnquete.nome_item.trim() || null, logo_url: novaEnquete.logo_url || null } : {}),
+      ...(novaEnquete.tema && (novaEnquete.tema !== "natal" || (editandoEnqueteId && novaEnquete._temTema)) ? { tema: novaEnquete.tema } : {}),
     };
     if (novaEnquete.largada === "agendar" && !novaEnquete.inicia_em) { setStatusEnquete("Escolha a data e a hora da largada."); return; }
     if (!supabaseConfigurado || String(editandoEnqueteId || "").startsWith("demo-")) {
@@ -5098,6 +5119,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         registro.opcoes = [...registro.opcoes, ...(atual?.opcoes || []).slice(novaEnquete.opcoes.filter((o) => o.existente).length)];
         const { data, error } = await supabase.from("enquetes").update(registro).eq("id", editandoEnqueteId).select().single();
         if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
+        if (error && /tema/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-concursos.sql no SQL Editor do Supabase.");
         if (error && /interna|nome_item|logo_url/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
         if (error && /column|schema cache/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-resultado-admin.sql no SQL Editor do Supabase.");
         if (error) throw error;
@@ -5109,7 +5131,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       }
       let { data, error } = await supabase.from("enquetes").insert({ ...registro, ativa: true }).select().single();
       if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
-      if (error && /interna|nome_item|logo_url/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
+      if (error && /tema/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-concursos.sql no SQL Editor do Supabase.");
+        if (error && /interna|nome_item|logo_url/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
       if (error && /column|schema cache/i.test(error.message || "")) {
         throw new Error("Falta rodar no Supabase (SQL Editor) os arquivos supabase-votacao-publica.sql e supabase-votacao-resultado-admin.sql.");
       }
@@ -8459,6 +8482,19 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
 
             <AdminInscricoesIluminado onPorNaVotacao={adicionarInscricaoNaEnquete} votacoes={listaEnquetes.filter((x) => x.recebe_iluminado && !String(x.id).startsWith("demo-"))} empresas={listaEmpresas.filter((x) => x.status !== "rejeitada" && x.status !== "recusada" && !String(x.id).startsWith("demo-"))} notificar={notificar} cor={C.blue} linha={C.line} />
 
+            <div className="rounded-2xl border p-4 mb-5 max-w-2xl" style={{ borderColor: C.line, background: "#FFFDF7" }}>
+              <p className="font-display font-bold text-sm" style={{ color: C.ink }}>🏆 Criar concurso a partir de um modelo</p>
+              <p className="font-body text-xs mt-0.5" style={{ color: "#66768A" }}>Escolha um modelo: ele preenche o formulário abaixo (título, cores, inscrição por link, largada). Depois é só ajustar e publicar.</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3">
+                {MODELOS_CONCURSO.map((m) => (
+                  <button key={m.id} type="button" onClick={() => usarModeloConcurso(m)} className="text-left rounded-xl border p-3 bg-white hover:shadow-sm transition-shadow" style={{ borderColor: C.line }}>
+                    <p className="font-body text-sm font-bold" style={{ color: C.ink }}>{m.rotulo}</p>
+                    <p className="font-body text-[11px]" style={{ color: "#66768A" }}>{m.sub}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <form ref={formEnqueteRef} onSubmit={publicarEnquete} className="rounded-2xl border p-5 flex flex-col gap-3 max-w-2xl mb-6 scroll-mt-20" style={{ borderColor: C.line }}>
               <div className="flex items-center justify-between gap-2">
                 <p className="font-display font-bold text-sm" style={{ color: C.ink }}>{editandoEnqueteId ? "Editando votação" : "Criar nova votação / enquete"}</p>
@@ -8543,6 +8579,21 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                   <input type="checkbox" className="mt-1" checked={!!novaEnquete.recebe_iluminado} onChange={(e) => setNovaEnquete((v) => ({ ...v, recebe_iluminado: e.target.checked }))} />
                   <span><strong>✨ Recebe inscrições por link</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>{novaEnquete.interna ? "Quem se inscrever pelo link de inscrição desta votação entra nela na hora" : "Cada comerciante que se inscrever no Comércio Iluminado entra nesta votação na hora"}</span></span>
                 </label>
+                <div className="grid sm:grid-cols-2 gap-2">
+                  <label className="font-body text-xs" style={{ color: "#425A70" }}>Tema / cores da página
+                    <select value={novaEnquete.tema || "natal"} onChange={(e) => setNovaEnquete((v) => ({ ...v, tema: e.target.value }))} className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none bg-white" style={{ borderColor: C.line }}>
+                      {Object.entries(TEMAS).map(([id, t]) => <option key={id} value={id}>{t.nome}</option>)}
+                    </select>
+                  </label>
+                  {!novaEnquete.interna && (
+                    <label className="font-body text-xs" style={{ color: "#425A70" }}>Como chamar cada participante (ex.: vitrine, prato)
+                      <input value={novaEnquete.nome_item} onChange={(e) => setNovaEnquete((v) => ({ ...v, nome_item: e.target.value }))} placeholder="comércio" className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none" style={{ borderColor: C.line }} />
+                    </label>
+                  )}
+                </div>
+                {(novaEnquete.tema !== "natal" || novaEnquete.logo_url || novaEnquete.interna) && novaEnquete.recebe_iluminado && (
+                  <p className="font-body text-[11px] rounded-lg px-3 py-2" style={{ background: "#EAF3FA", color: "#425A70" }}>🏆 Este concurso terá <strong>link de inscrição próprio</strong> (aparece na lista abaixo depois de publicar). As inscrições do Comércio Iluminado não entram nele.</p>
+                )}
                 <label className="flex items-start gap-2 font-body text-sm" style={{ color: C.ink }}>
                   <input type="checkbox" className="mt-1" checked={!!novaEnquete.interna} onChange={(e) => setNovaEnquete((v) => ({ ...v, interna: e.target.checked, nome_item: e.target.checked && !v.nome_item ? "sala" : v.nome_item }))} />
                   <span><strong>🔒 Votação interna (só por link)</strong><br /><span className="text-xs" style={{ color: "#66768A" }}>Não aparece no site, na página de votação nem na faixa. Só entra quem recebe o link de inscrição ou de votação.</span></span>
@@ -8552,7 +8603,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                     <input value={novaEnquete.nome_item} onChange={(e) => setNovaEnquete((v) => ({ ...v, nome_item: e.target.value }))} placeholder="sala" className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none max-w-xs block" style={{ borderColor: C.line }} />
                   </label>
                 )}
-                {novaEnquete.interna && (
+                {(novaEnquete.interna || novaEnquete.tema !== "natal" || novaEnquete.logo_url) && (
                   <div className="ml-6 flex items-center gap-3">
                     <div className="w-16 h-16 rounded-lg flex items-center justify-center overflow-hidden" style={{ background: "#0B1E4A" }}>
                       {novaEnquete.logo_url ? <img src={novaEnquete.logo_url} alt="" className="w-full h-full object-contain" /> : <span className="text-2xl">🎄</span>}
@@ -8588,9 +8639,9 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                       <div>
                         <p className="font-display font-bold text-sm" style={{ color: C.ink }}>{eq.pergunta}</p>
                         <p className="font-body text-[11px] mt-0.5" style={{ color: "#66768A" }}>
-                          {eq.interna ? "🔒 interna (só por link) · " : ""}{eq.recebe_iluminado ? "✨ recebe inscrições · " : ""}{total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
+                          {eq.interna ? "🔒 interna (só por link) · " : concursoPersonalizado(eq) ? `🏆 concurso ${TEMAS[eq.tema]?.icone || ""} · ` : ""}{eq.recebe_iluminado ? "✨ recebe inscrições · " : ""}{total} {total === 1 ? "voto" : "votos"}{eq.exigir_localizacao ? " · só na cidade" : ""}{eq.encerra_em ? ` · até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}` : ""}
                           {" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/votacao-${eq.id}`); notificar("Link da votação copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link da votação</button>
-                          {eq.interna && eq.recebe_iluminado && <>{" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/inscricao-${eq.id}`); notificar("Link de inscrição copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link de inscrição</button></>}
+                          {concursoPersonalizado(eq) && eq.recebe_iluminado && <>{" · "}<button type="button" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/#/inscricao-${eq.id}`); notificar("Link de inscrição copiado."); }} className="font-bold" style={{ color: C.blue }}>copiar link de inscrição</button></>}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -15605,7 +15656,7 @@ function MidiaOpcaoVotacao({ o, rico, onAbrir }) {
 }
 
 // Tela cheia: todas as fotos, vídeo, história completa e promoção
-function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscolher, nomeItem }) {
+function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscolher, nomeItem, tema = "natal" }) {
   const fotos = fotosDaOpcao(o);
   const midias = [...(o.video_url ? [{ tipo: "video", src: o.video_url }] : []), ...fotos.map((src) => ({ tipo: "foto", src }))];
   const [atual, setAtual] = useState(0);
@@ -15662,7 +15713,7 @@ function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscol
             <div className="mt-4 rounded-xl px-3 py-2.5 flex gap-2 items-start" style={{ background: "linear-gradient(135deg,#FFF4E0,#FDE7E4)", border: "1px dashed #E8A23D" }}>
               <span className="text-base leading-none">🎁</span>
               <div>
-                <p className="font-body text-[10px] font-extrabold uppercase tracking-wide" style={{ color: "#B4462F" }}>Promoção de Natal</p>
+                <p className="font-body text-[10px] font-extrabold uppercase tracking-wide" style={{ color: "#B4462F" }}>{(tema || "natal") === "natal" ? "Promoção de Natal" : "Promoção"}</p>
                 <p className="font-body text-sm font-semibold" style={{ color: "#5A3A12" }}>{o.promocao}</p>
               </div>
             </div>
@@ -15673,7 +15724,7 @@ function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscol
       {podeEscolher && (
         <div className="shrink-0 px-4 py-3" style={{ background: "rgba(5,12,32,.98)", borderTop: "1px solid rgba(227,194,122,.3)" }}>
           <button type="button" onClick={onEscolher} className="w-full max-w-2xl mx-auto block font-body text-sm font-extrabold rounded-xl py-3" style={{ background: "linear-gradient(135deg, #E3C27A, #F5DFA6)", color: "#0B1E4A" }}>
-            {selecionada ? "✓ Escolhido — voltar e confirmar o voto" : nomeItem ? `Escolher esta ${nomeItem}` : "Escolher este comércio"}
+            {selecionada ? "✓ Escolhido — voltar e confirmar o voto" : nomeItem ? `Escolher ${generoItem(nomeItem).este} ${nomeItem}` : "Escolher este comércio"}
           </button>
         </div>
       )}
@@ -16006,7 +16057,7 @@ function PaginaVotacao() {
                       <div className="mt-2.5 rounded-xl px-3 py-2 flex gap-2 items-start" style={{ background: "linear-gradient(135deg,#FFF4E0,#FDE7E4)", border: "1px dashed #E8A23D" }}>
                         <span className="text-base leading-none">🎁</span>
                         <div>
-                          <p className="font-body text-[10px] font-extrabold uppercase tracking-wide" style={{ color: "#B4462F" }}>Promoção de Natal</p>
+                          <p className="font-body text-[10px] font-extrabold uppercase tracking-wide" style={{ color: "#B4462F" }}>{(eq.tema || "natal") === "natal" ? "Promoção de Natal" : "Promoção"}</p>
                           <p className="font-body text-xs font-semibold" style={{ color: "#5A3A12" }}>{o.promocao}</p>
                         </div>
                       </div>
@@ -16037,9 +16088,9 @@ function PaginaVotacao() {
 
           {semOpcoes && (
             <div className="rounded-2xl border-2 border-dashed p-5 text-center" style={{ borderColor: NATAL.ouro }}>
-              <p className="font-display font-bold" style={{ color: C.ink }}>{eq.interna ? "As inscrições estão chegando! 🎄" : "Os comércios estão se inscrevendo! 🎄"}</p>
-              <p className="font-body text-sm mt-1" style={{ color: "#66768A" }}>{eq.interna ? "As decorações aparecem aqui assim que cada uma se inscreve. Volte daqui a pouco." : "As vitrines aparecem aqui assim que cada loja se inscreve. Volte daqui a pouco."}</p>
-              <a href={eq.interna ? `#/inscricao-${eq.id}` : "#/iluminado"} className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>{eq.interna ? `Inscreva a sua ${eq.nome_item || "decoração"}` : "É lojista? Inscreva o seu comércio"}</a>
+              <p className="font-display font-bold" style={{ color: C.ink }}>{concursoPersonalizado(eq) ? "As inscrições estão chegando! ✨" : "Os comércios estão se inscrevendo! 🎄"}</p>
+              <p className="font-body text-sm mt-1" style={{ color: "#66768A" }}>{concursoPersonalizado(eq) ? "Os participantes aparecem aqui assim que cada um se inscreve. Volte daqui a pouco." : "As vitrines aparecem aqui assim que cada loja se inscreve. Volte daqui a pouco."}</p>
+              <a href={concursoPersonalizado(eq) ? `#/inscricao-${eq.id}` : "#/iluminado"} className="inline-block font-body text-xs font-bold mt-3 underline" style={{ color: NATAL.ouroForte }}>{concursoPersonalizado(eq) ? "Quer participar? Faça a inscrição" : "É lojista? Inscreva o seu comércio"}</a>
             </div>
           )}
           {!travada && !semOpcoes && (
@@ -16061,7 +16112,8 @@ function PaginaVotacao() {
   };
 
   // Votação interna aberta pelo link: muda títulos e textos da página
-  const interna = (lista || []).find((x) => x.interna && x.id === (aberta || idDoLink)) || null;
+  // Concurso próprio (interno, com logo ou com tema que não é Natal) aberto pelo link
+  const interna = (lista || []).find((x) => concursoPersonalizado(x) && x.id === (aberta || idDoLink)) || null;
   useEffect(() => { if (interna) document.title = `${tituloCurto(interna.pergunta)} — votação`; }, [interna?.id]);
 
   const eqDetalhe = detalhe && (lista || []).find((x) => x.id === detalhe.eqId);
@@ -16069,21 +16121,22 @@ function PaginaVotacao() {
   const podeEscolherDetalhe = eqDetalhe && !encerrada(eqDetalhe) && !largadaPendente(eqDetalhe) && meusVotos[eqDetalhe.id] === undefined;
 
   return (
-    <FundoNatal>
+    <FundoNatal tema={interna?.tema || "natal"}>
       {opDetalhe && (
         <VerOpcaoCompleta o={opDetalhe} onFechar={() => setDetalhe(null)}
           meu={meusVotos[eqDetalhe.id] === detalhe.idx}
           selecionada={escolha[eqDetalhe.id] === detalhe.idx}
           podeEscolher={podeEscolherDetalhe}
           nomeItem={eqDetalhe.nome_item}
+          tema={eqDetalhe.tema || "natal"}
           onEscolher={() => { setEscolha((v) => ({ ...v, [eqDetalhe.id]: detalhe.idx })); setDetalhe(null); }} />
       )}
     <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
       {interna
-        ? <CabecalhoNatal soPrefeitura logo={interna.logo_url || null} titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
+        ? <CabecalhoNatal soPrefeitura={!!interna.interna} logo={interna.logo_url || null} tema={interna.tema || "natal"} titulo={tituloCurto(interna.pergunta)} subtitulo={interna.nome_item ? `Vote ${generoItem(interna.nome_item).neste === "nesta" ? "na" : "no"} ${interna.nome_item} mais ${generoItem(interna.nome_item).o === "a" ? "bonita" : "bonito"}!` : "Escolha o seu favorito!"} texto={interna.descricao || "Escolha e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
         : <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />}
       <div className="h-8" />
-      {aberta && !interna && (
+      {aberta && !interna?.interna && (
         <button onClick={() => { setAberta(null); window.history.replaceState(null, "", "#/votacao"); }} className="font-body text-xs font-bold mb-4" style={{ color: NATAL.ouro }}>
           ← Ver todas as votações
         </button>
@@ -16100,12 +16153,12 @@ function PaginaVotacao() {
       </div>
       <p className="text-center mt-10">
         {interna
-          ? (interna.recebe_iluminado && <a href={`#/inscricao-${interna.id}`} className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>Quer participar? Inscreva a sua {interna.nome_item || "decoração"}</a>)
+          ? (interna.recebe_iluminado && <a href={`#/inscricao-${interna.id}`} className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>Quer participar? Faça a inscrição</a>)
           : <a href="#/iluminado" className="font-body text-xs font-bold underline" style={{ color: NATAL.ouro }}>É lojista? Inscreva o seu comércio</a>}
       </p>
       <div className="mt-10 text-center">
         <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
-        <LogosRealizacao soPrefeitura={!!interna} />
+        <LogosRealizacao soPrefeitura={!!interna?.interna} />
       </div>
     </div>
     </FundoNatal>

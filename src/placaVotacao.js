@@ -2,7 +2,25 @@
 // abre direto aquele comércio na votação (#/votacao-<id>/<posição>).
 import QRCode from "qrcode";
 
+// Cores de fundo por tema (igual às páginas)
+export const TEMA_CORES = {
+  natal: ["#13306E", "#0B1E4A", "#081536"],
+  pascoa: ["#6B4A9E", "#4B2E78", "#2F1B4F"],
+  maes: ["#A83A6E", "#7A2350", "#521636"],
+  festa: ["#C2552E", "#8A3218", "#561D0D"],
+  neutro: ["#1D6FB5", "#165D99", "#0E3150"],
+};
+
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Gênero da palavra do participante (sala, vitrine, prato...) para os textos
+const FEMININOS = ["vitrine", "homenagem", "árvore", "arvore", "fachada", "loja", "mesa", "decoração", "decoracao", "foto", "receita", "equipe", "escola", "turma", "rua", "casa", "sala", "repartição", "secretaria"];
+export function generoItem(item) {
+  const p = String(item || "").trim().toLowerCase().split(/\s+/)[0];
+  const fem = FEMININOS.includes(p) || /(a|ção|são|dade|gem)$/.test(p);
+  return fem ? { este: "esta", neste: "nesta", do: "da", o: "a" } : { este: "este", neste: "neste", do: "do", o: "o" };
+}
+export const concursoPersonalizado = (eq) => !!(eq && (eq.interna || eq.logo_url || (eq.tema && eq.tema !== "natal")));
 
 export const linkDoComercio = (eqId, idx) => `${window.location.origin}/#/votacao-${eqId}/${idx}`;
 
@@ -12,19 +30,20 @@ export async function imprimirPlacas(eq, itens) {
   if (!janela) throw new Error("O navegador bloqueou a janela. Libere pop-ups para este site e tente de novo.");
   janela.document.write("<p style='font-family:sans-serif;padding:24px'>Gerando placas...</p>");
   const origem = window.location.origin;
+  const cores = TEMA_CORES[eq.tema] || TEMA_CORES.natal;
   const paginas = await Promise.all(itens.map(async ({ o, idx }) => {
     const url = linkDoComercio(eq.id, idx);
     const qr = await QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0B1E4A", light: "#FFFFFF" } });
     return `
-      <section class="placa">
-        ${eq.logo_url ? `<img class="logo" src="${/^https?:/.test(eq.logo_url) ? eq.logo_url : origem + eq.logo_url}" alt="" />` : eq.interna ? `<p class="titulo-int">${esc(String(eq.pergunta || "").split(/\s[—–-]\s/)[0])}</p>` : `<img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />`}
-        <p class="chamada">${eq.interna ? `VOTE NESTA ${esc(String(eq.nome_item || "decoração").toUpperCase())}!` : "VOTE NESTA VITRINE!"}</p>
+      <section class="placa" style="background: radial-gradient(ellipse at top, ${cores[0]} 0%, ${cores[1]} 60%, ${cores[2]} 100%);">
+        ${eq.logo_url ? `<img class="logo" src="${/^https?:/.test(eq.logo_url) ? eq.logo_url : origem + eq.logo_url}" alt="" />` : concursoPersonalizado(eq) ? `<p class="titulo-int">${esc(String(eq.pergunta || "").split(/\s[—–-]\s/)[0])}</p>` : `<img class="logo" src="${origem}/comercio-iluminado-logo.webp" alt="Comércio Iluminado" />`}
+        <p class="chamada">${concursoPersonalizado(eq) ? `VOTE ${generoItem(eq.nome_item || "decoração").neste.toUpperCase()} ${esc(String(eq.nome_item || "decoração").toUpperCase())}!` : "VOTE NESTA VITRINE!"}</p>
         <h1>${esc(o.texto)}</h1>
         ${o.titulo ? `<p class="titulo">“${esc(o.titulo)}”</p>` : ""}
         <div class="qr"><img src="${qr}" alt="QR Code" /></div>
         <ol>
           <li>Aponte a câmera do celular para o código</li>
-          <li>Toque em <b>${eq.interna ? `Escolher esta ${esc(eq.nome_item || "decoração")}` : "Escolher este comércio"}</b></li>
+          <li>Toque em <b>${concursoPersonalizado(eq) ? `Escolher ${generoItem(eq.nome_item || "decoração").este} ${esc(eq.nome_item || "decoração")}` : "Escolher este comércio"}</b></li>
           <li>Confirme o seu voto — sem cadastro, 1 voto por celular</li>
         </ol>
         ${eq.encerra_em ? `<p class="prazo">Votação até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}</p>` : ""}
@@ -82,15 +101,18 @@ const quandoAbre = (eq) => {
 export function mensagemPedirVotos({ nome, link, eq }) {
   const votacao = String(eq?.pergunta || "Comércio Iluminado").split(/\s[—–-]\s/)[0];
   const ate = eq?.encerra_em ? `\n🗓️ Vale até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}.` : "";
-  if (eq?.interna) {
-    const item = eq.nome_item || "decoração";
-    return `🎄✨ A *${nome}* está participando da votação *${votacao}*!
+  if (concursoPersonalizado(eq)) {
+    const item = eq.nome_item || "participante";
+    const g = generoItem(item);
+    const icone = { natal: "🎄✨", pascoa: "🐣🌸", maes: "💐❤️", festa: "🎉🔥", neutro: "🏆✨" }[eq.tema || "natal"] || "🏆";
+    const capricho = (eq.tema || "natal") === "natal" ? "Capricharam na decoração de Natal e o seu voto faz toda a diferença 💛" : "Estamos concorrendo e o seu voto faz toda a diferença 💛";
+    return `${icone} *${nome}* está participando da votação *${votacao}*!
 
-Capricharam na decoração de Natal e o seu voto faz toda a diferença 💛
+${capricho}
 
 👉 Vote aqui: ${link}
 
-É rapidinho: abra o link, toque em *Escolher esta ${item}* e confirme. Sem cadastro, 1 voto por celular.${quandoAbre(eq)}${ate}
+É rapidinho: abra o link, toque em *Escolher ${g.este} ${item}* e confirme. Sem cadastro, 1 voto por celular.${quandoAbre(eq)}${ate}
 
 Obrigado! 🙏`;
   }
