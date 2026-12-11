@@ -16072,7 +16072,7 @@ function PaginaVotacao() {
       )}
     <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
       {interna
-        ? <CabecalhoNatal logo={interna.logo_url || null} titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
+        ? <CabecalhoNatal soPrefeitura logo={interna.logo_url || null} titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
         : <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />}
       <div className="h-8" />
       {aberta && !interna && (
@@ -16097,7 +16097,7 @@ function PaginaVotacao() {
       </p>
       <div className="mt-10 text-center">
         <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
-        <LogosRealizacao />
+        <LogosRealizacao soPrefeitura={!!interna} />
       </div>
     </div>
     </FundoNatal>

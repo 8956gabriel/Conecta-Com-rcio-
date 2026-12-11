@@ -58,22 +58,24 @@ export function FundoNatal({ children }) {
 // Cabeçalho com o logo do Comércio Iluminado
 // Logos da realização (Conecta Comércio + Sala do Empreendedor / Secretaria de
 // Indústria e Comércio / Prefeitura de Ivatuba) — em tudo do Comércio Iluminado
-export function LogosRealizacao({ compacto = false, className = "" }) {
+export function LogosRealizacao({ compacto = false, className = "", soPrefeitura = false }) {
   return (
     <div className={`mx-auto rounded-2xl bg-white flex flex-col sm:flex-row items-center justify-center gap-x-5 gap-y-2 ${compacto ? "px-3 py-2.5 max-w-md" : "px-4 py-3 max-w-xl"} ${className}`}
       style={{ boxShadow: "0 0 0 2px rgba(227,194,122,.65), 0 8px 24px rgba(0,0,0,.25)" }}>
       <img src="/iluminado-logo-conecta.png" alt="Conecta Comércio" className={`${compacto ? "h-11 sm:h-10" : "h-14"} w-auto select-none`} />
       <span aria-hidden className="hidden sm:block w-px self-stretch" style={{ background: "#D7DEE6" }} />
-      <img src="/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Secretaria Municipal de Indústria e Comércio · Prefeitura de Ivatuba" className={`w-full ${compacto ? "max-w-[290px] sm:max-w-[250px]" : "max-w-[330px]"} h-auto select-none`} />
+      {soPrefeitura
+        ? <img src="/iluminado-logo-prefeitura.png" alt="Prefeitura de Ivatuba" className={`${compacto ? "h-10" : "h-12"} w-auto select-none`} />
+        : <img src="/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Secretaria Municipal de Indústria e Comércio · Prefeitura de Ivatuba" className={`w-full ${compacto ? "max-w-[290px] sm:max-w-[250px]" : "max-w-[330px]"} h-auto select-none`} />}
     </div>
   );
 }
 
-export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false, logo = null }) {
+export function CabecalhoNatal({ subtitulo, texto, titulo = "Comércio Iluminado", semEnfeite = false, semSelos = false, logo = null, soPrefeitura = false }) {
   useFonteCursiva();
   return (
     <header className="text-center">
-      <LogosRealizacao compacto className="mb-5" />
+      <LogosRealizacao compacto soPrefeitura={soPrefeitura} className="mb-5" />
       {logo && <img src={logo} alt={titulo} className="mx-auto w-60 md:w-72 select-none" style={{ filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
       {!logo && !semEnfeite && <img src="/comercio-iluminado-logo.webp" alt="Comércio Iluminado" className="mx-auto w-56 md:w-64 select-none"
         style={{ WebkitMaskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", maskImage: "radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%)", filter: "drop-shadow(0 0 24px rgba(227,194,122,.25))" }} />}
@@ -201,7 +203,7 @@ export function PaginaInscricaoIluminado() {
     <FundoNatal>
       <div className="max-w-xl mx-auto px-4 pt-10 pb-16">
         {interno ? (
-          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos logo={alvo?.logo_url || null}
+          <CabecalhoNatal titulo={String(alvo?.pergunta || "Votação").split(/\s[—–-]\s/)[0]} semEnfeite semSelos soPrefeitura logo={alvo?.logo_url || null}
             subtitulo={`Inscreva a sua ${item}!`}
             texto={alvo?.descricao || `Capriche na decoração de Natal e inscreva a sua ${item}. Depois é só pedir votos aos colegas.`} />
         ) : (
@@ -299,7 +301,7 @@ export function PaginaInscricaoIluminado() {
         </p>
         <div className="mt-10 text-center">
           <p className="font-body text-[10px] font-bold uppercase tracking-[.2em] mb-2" style={{ color: "rgba(251,243,224,.6)" }}>Realização</p>
-          <LogosRealizacao />
+          <LogosRealizacao soPrefeitura={interno} />
         </div>
       </div>
     </FundoNatal>
