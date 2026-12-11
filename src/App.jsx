@@ -37,6 +37,7 @@ import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio,
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
+import RelatorioComerciante, { JanelaRelatorioComerciante } from "./RelatorioComerciante.jsx";
 import { imagemCompativel } from "./shared/imagemCompativel";
 import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, LogosRealizacao, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
 const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
@@ -2454,6 +2455,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
 
   const listaEmpresas = empresasPend ?? pendentes.map((p, i) => ({ id: `demo-${i}`, nome: p.nome, categoria: p.cat, status: "pendente", criado_em: p.data }));
   const [buscaEmpresasAdmin, setBuscaEmpresasAdmin] = useState("");
+  const [relatorioEmpresaAdmin, setRelatorioEmpresaAdmin] = useState(null); // empresa aberta na janela de relatório
   const listaEmpresasFiltradaAdmin = useMemo(() => {
     if (!buscaEmpresasAdmin.trim()) return listaEmpresas;
     const q = buscaEmpresasAdmin.toLowerCase();
@@ -6452,6 +6454,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
 
         {tab === "empresas" && (
           <div>
+            {relatorioEmpresaAdmin && <JanelaRelatorioComerciante empresa={relatorioEmpresaAdmin} onFechar={() => setRelatorioEmpresaAdmin(null)} />}
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <SectionHeader eyebrow="Moderação" title="Empresas aguardando aprovação" sub="Aprovar, recusar e editar já grava direto no banco" />
               <button onClick={() => { setNovoUsuarioAdmin((v) => ({ ...v, tipo: "empresario" })); setTab("usuarios"); }}
@@ -6609,6 +6612,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                         <button onClick={() => mudarStatusEmpresa(p.id, "recusada")} className="font-body text-xs font-bold px-3 py-2 rounded-lg" style={{ color: "#B4462F" }}>Recusar</button>
                       )}
                       <button onClick={() => iniciarEdicaoEmpresa(p)} className="font-body text-xs font-bold px-3 py-2 rounded-lg border" style={{ borderColor: C.line, color: "#425A70" }}>Editar</button>
+                      {!String(p.id).startsWith("demo-") && <button onClick={() => setRelatorioEmpresaAdmin(p)} className="font-body text-xs font-bold px-3 py-2 rounded-lg border" style={{ borderColor: C.line, color: C.blue }}>📊 Relatório</button>}
                       <button onClick={() => alternarBloqueioEmpresa(p)} className="font-body text-xs font-bold px-3 py-2 rounded-lg border" style={{ borderColor: C.line, color: p.status === "bloqueada" ? "#1E8E5A" : "#C6811F" }}>
                         {p.status === "bloqueada" ? "Desbloquear" : "Bloquear"}
                       </button>
@@ -10507,7 +10511,7 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
     { id: "combos", label: "Combos e promoções", icon: HandCoins },
     { id: "fidelidade", label: "Cartão fidelidade", icon: BadgeCheck },
     { id: "avaliacoes", label: "Avaliações", icon: Star },
-    { id: "visualizacoes", label: "Desempenho / Premium", icon: Eye },
+    { id: "visualizacoes", label: "Relatório e desempenho", icon: Eye },
   ];
 
   return (
@@ -10991,7 +10995,8 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
 
         {tab === "visualizacoes" && (
           <div>
-            <SectionHeader eyebrow="Desempenho" title="Visualizações e Plano Premium" sub="Contagem real de acessos à ficha da sua empresa" />
+            <SectionHeader eyebrow="Desempenho" title="Relatório do mês" sub="Quantas pessoas viram sua empresa no Conecta e chamaram você — mês a mês" />
+            <div className="mb-8"><RelatorioComerciante empresaId={empresaId} /></div>
             <div className="rounded-2xl border p-5 max-w-xs mb-6" style={{ borderColor: C.line }}>
               <p className="font-display font-extrabold text-3xl" style={{ color: C.blue }}>{visualizacoesEmpresa ?? "—"}</p>
               <p className="font-body text-xs mt-1" style={{ color: "#66768A" }}>Total de visualizações desde o cadastro</p>
