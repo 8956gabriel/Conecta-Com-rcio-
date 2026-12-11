@@ -65,7 +65,11 @@ export function LogosRealizacao({ compacto = false, className = "", soPrefeitura
       <img src="/iluminado-logo-conecta.png" alt="Conecta Comércio" className={`${compacto ? "h-11 sm:h-10" : "h-14"} w-auto select-none`} />
       <span aria-hidden className="hidden sm:block w-px self-stretch" style={{ background: "#D7DEE6" }} />
       {soPrefeitura
-        ? <img src="/iluminado-logo-prefeitura.png" alt="Prefeitura de Ivatuba" className={`${compacto ? "h-10" : "h-12"} w-auto select-none`} />
+        ? <span className="flex items-center gap-4">
+            <img src="/iluminado-logo-prefeitura.png" alt="Prefeitura de Ivatuba" className={`${compacto ? "h-9 sm:h-10" : "h-12"} w-auto select-none`} />
+            <span aria-hidden className="w-px self-stretch" style={{ background: "#D7DEE6" }} />
+            <img src="/iluminado-logo-esportes.png" alt="Secretaria de Esportes de Ivatuba" className={`${compacto ? "h-12 sm:h-12" : "h-16"} w-auto select-none`} />
+          </span>
         : <img src="/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Secretaria Municipal de Indústria e Comércio · Prefeitura de Ivatuba" className={`w-full ${compacto ? "max-w-[290px] sm:max-w-[250px]" : "max-w-[330px]"} h-auto select-none`} />}
     </div>
   );
