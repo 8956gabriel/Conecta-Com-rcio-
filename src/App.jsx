@@ -15628,6 +15628,82 @@ function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscol
 }
 
 // -----------------------------------------------------------------------------
+// Faixa no topo do site (fora da página de votação): avisa que a votação vai
+// começar (com contagem regressiva) ou que já está aberta, com botão "Votar".
+// Fechar (X) esconde só nesta visita e para aquele momento da votação.
+// -----------------------------------------------------------------------------
+function FaixaVotacao() {
+  const [eq, setEq] = useState(null);
+  const [agora, setAgora] = useState(Date.now());
+  const [fechada, setFechada] = useState(null);
+
+  useEffect(() => {
+    if (!supabaseConfigurado) return;
+    let vivo = true;
+    const buscar = () => supabase.rpc("enquetes_publicas").then(({ data, error }) => {
+      if (!vivo || error || !data) return;
+      const abertas = data.filter((x) => x.ativa && !(x.encerra_em && new Date(x.encerra_em) < new Date()) && (x.opcoes || []).some((o) => !o.oculta));
+      const jaComecou = abertas.find((x) => !largadaPendente(x));
+      setEq(jaComecou || abertas[0] || null);
+    });
+    buscar();
+    const t = setInterval(buscar, 120000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+
+  const antes = eq && largadaPendente(eq);
+  const agendada = antes && !aguardandoLargada(eq);
+  useEffect(() => {
+    if (!agendada) return;
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [agendada]);
+
+  if (!eq) return null;
+  const estado = antes ? (agendada ? "agendada" : "aguardando") : "aberta";
+  const chave = `cc_faixa_votacao_${eq.id}_${estado}`;
+  let jaFechou = fechada === chave;
+  try { jaFechou = jaFechou || sessionStorage.getItem(chave) === "1"; } catch (_) {}
+  if (jaFechou) return null;
+  const fechar = () => { try { sessionStorage.setItem(chave, "1"); } catch (_) {} setFechada(chave); };
+
+  // Contagem regressiva (dias, horas, minutos, segundos)
+  let contagem = null;
+  if (agendada) {
+    const seg = Math.max(0, Math.floor((new Date(eq.inicia_em).getTime() - agora) / 1000));
+    const d = Math.floor(seg / 86400), h = Math.floor((seg % 86400) / 3600), m = Math.floor((seg % 3600) / 60), sg = seg % 60;
+    contagem = [[d, "d"], [h, "h"], [m, "min"], [sg, "s"]].filter(([v, u], i) => i > 0 || v > 0);
+  }
+  const nomeVotacao = (eq.pergunta || "Votação").split(/\s[—–-]\s/)[0];
+
+  return (
+    <div className="relative overflow-hidden" style={{ background: "linear-gradient(90deg, #0B1E4A, #13306E 55%, #0B1E4A)", borderBottom: "2px solid #E3C27A" }}>
+      <div aria-hidden className="absolute inset-0 pointer-events-none opacity-50" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "38px 38px" }} />
+      <div className="cg-container mx-auto px-4 py-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 relative pr-10">
+        <p className="font-body text-sm font-bold text-center" style={{ color: "#FBF3E0" }}>
+          {estado === "aberta" && <>🗳️ <span style={{ color: "#E3C27A" }}>Votação aberta:</span> {nomeVotacao} — escolha a vitrine mais bonita!</>}
+          {estado === "aguardando" && <>✨ <span style={{ color: "#E3C27A" }}>Em breve:</span> {nomeVotacao} — conheça os comércios participantes</>}
+          {estado === "agendada" && <>🏁 <span style={{ color: "#E3C27A" }}>{nomeVotacao}:</span> a votação começa em</>}
+        </p>
+        {contagem && (
+          <div className="flex items-center gap-1.5" aria-label={`Faltam ${faltaParaLargada(eq.inicia_em)}`}>
+            {contagem.map(([v, u]) => (
+              <span key={u} className="font-display font-extrabold text-sm px-2 py-0.5 rounded-md tabular-nums" style={{ background: "rgba(227,194,122,.18)", color: "#FBF3E0", border: "1px solid rgba(227,194,122,.45)" }}>
+                {String(v).padStart(2, "0")}<span className="text-[10px] font-bold ml-0.5" style={{ color: "#E3C27A" }}>{u}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        <a href={`#/votacao-${eq.id}`} className="font-body text-xs font-extrabold px-4 py-1.5 rounded-full shrink-0" style={{ background: "linear-gradient(135deg, #E3C27A, #F5DFA6)", color: "#0B1E4A" }}>
+          {estado === "aberta" ? "Votar agora" : "Ver os comércios"}
+        </a>
+      </div>
+      <button type="button" onClick={fechar} aria-label="Fechar aviso" className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-sm" style={{ color: "rgba(251,243,224,.75)" }}>✕</button>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Largada da votação (campo enquetes.inicia_em — ver supabase-votacao-largada.sql)
 //   null → já aberta · data → abre nessa hora · ano 2100+ → aguardando o admin
 // -----------------------------------------------------------------------------
@@ -17281,6 +17357,8 @@ export default function ConectaComercio() {
           <span className="shrink-0 ml-auto md:ml-1"><BotaoCompartilhar /></span>
         </div>
       </nav>}
+
+      {!modoPainelApp && !["votacao", "iluminado", "admin", "empresario", "prestador"].includes(modo) && visivelNoSite(siteConfig, "votacao") && <FaixaVotacao />}
 
       <div key={modo} className="page-transition">
       {modo === "site" && <SiteHome onAuth={(aba) => { setAbaConta(aba); setDestinoPosLogin(null); setModo("conta"); }} logoUrl={siteConfig?.logo_url} frase={siteConfig?.frase} siteConfig={siteConfig} sessao={sessao} perfil={perfil} irParaModo={setModo} />}
