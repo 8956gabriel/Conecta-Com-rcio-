@@ -109,7 +109,7 @@ const DURACOES = [
   { id: "amanha", rotulo: "Até amanhã à noite", calc: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(23, 59, 0, 0); return d; } },
 ];
 
-export function PainelOfertasRelampago({ empresaId, nomeEmpresa = "" }) {
+export function PainelOfertasRelampago({ empresaId, nomeEmpresa = "", aoPublicar = null }) {
   const vazio = { titulo: "", descricao: "", preco_de: "", preco_por: "", foto_url: "", duracao: "4h" };
   const [f, setF] = useState(vazio);
   const [lista, setLista] = useState(null);
@@ -161,6 +161,7 @@ export function PainelOfertasRelampago({ empresaId, nomeEmpresa = "" }) {
     setSalvando(false);
     if (error) { setMsg({ erro: true, t: error.message }); return; }
     setLista((l) => [data, ...(l || [])]);
+    aoPublicar?.(data);
     setF(vazio);
     setMsg({ t: "⚡ Oferta no ar! Já aparece na página inicial do Conecta com a contagem regressiva." });
   };
@@ -251,8 +252,10 @@ export function PainelOfertasRelampago({ empresaId, nomeEmpresa = "" }) {
 // -----------------------------------------------------------------------------
 // Painel Admin: moderação
 // -----------------------------------------------------------------------------
-export function AdminOfertasRelampago({ notificar = () => {} }) {
+export function AdminOfertasRelampago({ notificar = () => {}, empresas = [] }) {
   const [lista, setLista] = useState(null);
+  const [empresaSel, setEmpresaSel] = useState("");
+  const [criando, setCriando] = useState(false);
   const agora = useRelogio(30000);
   useEffect(() => {
     if (!supabaseConfigurado) { setLista([]); return; }
@@ -264,13 +267,33 @@ export function AdminOfertasRelampago({ notificar = () => {} }) {
     setLista((l) => l.map((x) => (x.id === o.id ? { ...x, ativa: false } : x)));
     notificar("Oferta encerrada.");
   };
-  if (!lista || !lista.length) return null;
+  const empresaEscolhida = empresas.find((e) => String(e.id) === String(empresaSel));
   return (
     <div className="rounded-2xl border p-4 mb-6 max-w-2xl" style={{ borderColor: RAIO, background: "#FFFBF2" }}>
-      <p className="font-display font-bold text-sm" style={{ color: TINTA }}>⚡ Ofertas relâmpago dos comerciantes</p>
-      <p className="font-body text-[11px] mb-3" style={{ color: CINZA }}>Os comerciantes publicam pelo painel deles. Aqui você pode encerrar alguma que não esteja de acordo.</p>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="font-display font-bold text-sm" style={{ color: TINTA }}>⚡ Ofertas relâmpago</p>
+        {!criando && <button type="button" onClick={() => setCriando(true)} className="font-body text-xs font-bold px-3 py-2 rounded-lg text-white" style={{ background: `linear-gradient(135deg, ${RAIO}, ${RAIO_ESCURO})` }}>+ Criar oferta para um comerciante</button>}
+      </div>
+      <p className="font-body text-[11px] mb-3" style={{ color: CINZA }}>Os comerciantes publicam pelo painel deles (Vendas → Oferta relâmpago). Aqui você também pode publicar no lugar de um comerciante e encerrar qualquer oferta.</p>
+      {criando && (
+        <div className="rounded-xl border p-3 mb-4 bg-white" style={{ borderColor: LINHA }}>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="font-body text-xs font-bold" style={{ color: TINTA }}>Publicar oferta no lugar do comerciante</p>
+            <button type="button" onClick={() => { setCriando(false); setEmpresaSel(""); }} className="font-body text-[11px] font-bold" style={{ color: CINZA }}>✕ fechar</button>
+          </div>
+          <select value={empresaSel} onChange={(e) => setEmpresaSel(e.target.value)} className="w-full font-body text-sm border rounded-lg px-3 py-2.5 outline-none bg-white mb-3" style={{ borderColor: LINHA }}>
+            <option value="">Escolha o comerciante...</option>
+            {empresas.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
+          </select>
+          {empresaEscolhida && (
+            <PainelOfertasRelampago key={empresaEscolhida.id} empresaId={empresaEscolhida.id} nomeEmpresa={empresaEscolhida.nome}
+              aoPublicar={(o) => setLista((l) => [{ ...o, empresas: { nome: empresaEscolhida.nome } }, ...(l || [])])} />
+          )}
+        </div>
+      )}
+      {lista && lista.length === 0 && <p className="font-body text-xs" style={{ color: CINZA }}>Nenhuma oferta publicada ainda.</p>}
       <div className="flex flex-col gap-1.5">
-        {lista.map((o) => {
+        {(lista || []).map((o) => {
           const noAr = o.ativa && new Date(o.fim).getTime() > agora;
           return (
             <div key={o.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 bg-white" style={{ borderColor: LINHA }}>
