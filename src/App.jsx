@@ -36,6 +36,7 @@ import AdminShell from "./shared/AdminShell.jsx";
 import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio, definirAlvoAtual } from "./shared/rastreio.js";
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
+import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
 import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
 const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
 
@@ -8578,22 +8579,8 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                         <button onClick={() => { if (confirmarExclusao()) { removerEnquete(eq.id); notificar("Enquete excluída."); } }} style={{ color: "#B4462F" }}><Trash2 size={14} /></button>
                       </div>
                     </div>
-                    <div className="flex flex-col gap-2">
-                      {eq.opcoes.map((o, oi) => {
-                        const pct = total ? Math.round(((o.votos || 0) / total) * 100) : 0;
-                        return (
-                          <div key={oi}>
-                            <div className="flex justify-between font-body text-xs mb-1" style={{ color: "#425A70" }}>
-                              <span>{o.texto}{o.oculta && <span className="ml-1 font-bold" style={{ color: "#B4462F" }}>(fora da votação)</span>}</span>
-                              <span className="font-semibold">{o.votos || 0} · {pct}%</span>
-                            </div>
-                            <div className="h-2 rounded-full overflow-hidden" style={{ background: C.blueTint }}>
-                              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: C.blue }} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <VotacaoOpcoesAdmin eq={eq} notificar={notificar} cor={C.blue} linha={C.line} fundo={C.blueTint}
+                      onAtualizar={(opcoes) => setEnquetesAdmin((atual) => (atual ?? listaEnquetes).map((x) => (x.id === eq.id ? { ...x, opcoes } : x)))} />
                     <p className="font-body text-[11px] mt-2" style={{ color: "#66768A" }}>{total} votos no total</p>
                   </div>
                 );
