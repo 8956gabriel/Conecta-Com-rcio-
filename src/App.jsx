@@ -37,6 +37,7 @@ import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio,
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
+import { OfertasRelampagoVitrine, PainelOfertasRelampago, AdminOfertasRelampago } from "./OfertasRelampago.jsx";
 import HojeEmIvatuba, { AdminPlantao } from "./HojeEmIvatuba.jsx";
 import RelatorioComerciante, { JanelaRelatorioComerciante } from "./RelatorioComerciante.jsx";
 import { imagemCompativel } from "./shared/imagemCompativel";
@@ -6968,6 +6969,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         {tab === "promocoes" && (
           <div>
             <SectionHeader eyebrow="Ofertas" title="Cadastrar promoção" sub="Escolha um produto já publicado e defina o desconto" />
+            <AdminOfertasRelampago notificar={notificar} />
             <form onSubmit={publicarPromocao} className="rounded-2xl border p-5 grid sm:grid-cols-2 gap-3 max-w-lg mb-6" style={{ borderColor: C.line }}>
               <select value={novaPromocao.produto_id} onChange={(e) => setNovaPromocao((v) => ({ ...v, produto_id: e.target.value }))}
                 className="font-body text-sm border rounded-lg px-3 py-2.5 outline-none sm:col-span-2 bg-white" style={{ borderColor: C.line }}>
@@ -10559,6 +10561,7 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
     { id: "perfil", label: "Editar perfil", icon: UserCircle2 },
     { id: "produtos", label: "Produtos", icon: ShoppingBag },
     { id: "promocoes", label: "Promoções", icon: Tag },
+    { id: "relampago", label: "Oferta relâmpago", icon: Zap },
     { id: "vagas", label: "Publicar vaga", icon: Briefcase },
     { id: "cupons", label: "Cupons de desconto", icon: Tag },
     { id: "combos", label: "Combos e promoções", icon: HandCoins },
@@ -10573,7 +10576,7 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
       area="Painel do Comerciante" atual={tab} onSelecionar={setTab} chave="empresario"
       grupos={[
         { titulo: "Minha empresa", ids: ["avisos", "perfil", "visualizacoes"] },
-        { titulo: "Vendas", ids: ["produtos", "promocoes", "cupons", "combos", "fidelidade"] },
+        { titulo: "Vendas", ids: ["produtos", "relampago", "promocoes", "cupons", "combos", "fidelidade"] },
         { titulo: "Comunidade", ids: ["vagas", "avaliacoes"] },
       ].map((g) => ({ titulo: g.titulo, itens: g.ids.map((id) => items.find((it) => it.id === id)).filter(Boolean) }))}
       usuario={{ nome: perfilForm.nome || perfil?.nome || perfil?.email || "Minha empresa", papel: "Comerciante" }}
@@ -10787,6 +10790,13 @@ function EmpresarioPanel({ siteConfig, perfil = null, onSair }) {
                 <p className="font-body text-sm" style={{ color: "#66768A" }}>Você ainda não cadastrou nenhum produto.</p>
               )}
             </div>
+          </div>
+        )}
+
+        {tab === "relampago" && (
+          <div>
+            <SectionHeader eyebrow="Vendas" title="Oferta relâmpago" sub="Uma oferta de poucas horas, em destaque na página inicial com contagem regressiva" />
+            <PainelOfertasRelampago empresaId={empresaId} nomeEmpresa={perfilForm.nome || ""} />
           </div>
         )}
 
@@ -13407,6 +13417,7 @@ function SiteHome({ onAuth, logoUrl, frase, siteConfig, sessao, perfil, irParaMo
       </section>
 
       {vis("publicidade") && <PublicidadeBanners />}
+      {vis("relampago") && <OfertasRelampagoVitrine />}
       <div ref={promocoesSecaoRef} data-oculto={oc("promocoes")}><BannerPromocoes /></div>
       {vis("destaque") && <CapaComercianteDestaque empresas={listaBase} onAbrir={abrirEmpresa} />}
       <div className="cg-container mx-auto px-4 md:px-6"><PublicidadeBanners posicao="apos_destaques" compacto /></div>
@@ -17182,6 +17193,7 @@ const SECOES_HOME = [
   { id: "botao_entrar", nome: "Botão \"Entrar\" do cabeçalho", descricao: "O botão Entrar da barra de cima continua" },
   { id: "como_funciona", nome: "Como funciona", descricao: "Passo a passo do cadastro" },
   { id: "publicidade", nome: "Banners de publicidade", descricao: "Banners do painel" },
+  { id: "relampago", nome: "Ofertas relâmpago", descricao: "Ofertas de poucas horas com contagem regressiva" },
   { id: "promocoes", nome: "Promoções", descricao: "Faixa de promoções e item do menu", menu: "Promoções" },
   { id: "destaque", nome: "Comerciante em destaque", descricao: "Capa com uma empresa" },
   { id: "novidades", nome: "O que abriu essa semana", descricao: "Empresas e prestadores novos" },
