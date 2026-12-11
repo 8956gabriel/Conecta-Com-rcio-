@@ -4903,7 +4903,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   // Enquetes — cadastro real (pergunta + opções) e encerrar/reabrir.
   // -------------------------------------------------------------------------
   const [enquetesAdmin, setEnquetesAdmin] = useState(null);
-  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "", interna: false, nome_item: "" };
+  const ENQUETE_VAZIA = { pergunta: "", descricao: "", opcoes: [{ texto: "", foto_url: "" }, { texto: "", foto_url: "" }], exigir_localizacao: true, raio_km: 12, encerra_em: "", mostrar_resultado: false, recebe_iluminado: false, largada: "agora", inicia_em: "", interna: false, nome_item: "", logo_url: "" };
   const [confirmandoZerar, setConfirmandoZerar] = useState(null);
   const [novaEnquete, setNovaEnquete] = useState(ENQUETE_VAZIA);
   const [enviandoFotoOpcao, setEnviandoFotoOpcao] = useState(null);
@@ -4928,6 +4928,19 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       mudarOpcao(i, campo, pub.publicUrl);
     });
   };
+  const enviarLogoEnquete = async (e) => {
+    const original = e.target.files?.[0];
+    e.target.value = "";
+    if (!original) return;
+    const arquivo = await imagemCompativel(original);
+    if (!supabaseConfigurado) { setNovaEnquete((v) => ({ ...v, logo_url: URL.createObjectURL(arquivo) })); return; }
+    setEnviandoFotoOpcao("logo");
+    const caminho = `votacao/logo-${Date.now()}-${arquivo.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
+    const { error } = await supabase.storage.from("uploads").upload(caminho, arquivo, { contentType: arquivo.type });
+    setEnviandoFotoOpcao(null);
+    if (error) { notificar("Não consegui enviar a logo: " + error.message, "erro"); return; }
+    setNovaEnquete((v) => ({ ...v, logo_url: supabase.storage.from("uploads").getPublicUrl(caminho).data.publicUrl }));
+  };
   const editarEnquete = (eq) => {
     setEditandoEnqueteId(eq.id);
     setStatusEnquete("");
@@ -4942,6 +4955,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       recebe_iluminado: !!eq.recebe_iluminado,
       interna: !!eq.interna,
       nome_item: eq.nome_item || "",
+      logo_url: eq.logo_url || "",
       ...largadaParaForm(eq.inicia_em),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5059,7 +5073,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       mostrar_resultado: !!novaEnquete.mostrar_resultado,
       recebe_iluminado: !!novaEnquete.recebe_iluminado,
       inicia_em: largadaParaBanco(novaEnquete),
-      ...(novaEnquete.interna || editandoEnqueteId ? { interna: !!novaEnquete.interna, nome_item: novaEnquete.nome_item.trim() || null } : {}),
+      ...(novaEnquete.interna || editandoEnqueteId ? { interna: !!novaEnquete.interna, nome_item: novaEnquete.nome_item.trim() || null, logo_url: novaEnquete.logo_url || null } : {}),
     };
     if (novaEnquete.largada === "agendar" && !novaEnquete.inicia_em) { setStatusEnquete("Escolha a data e a hora da largada."); return; }
     if (!supabaseConfigurado || String(editandoEnqueteId || "").startsWith("demo-")) {
@@ -5081,7 +5095,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
         registro.opcoes = [...registro.opcoes, ...(atual?.opcoes || []).slice(novaEnquete.opcoes.filter((o) => o.existente).length)];
         const { data, error } = await supabase.from("enquetes").update(registro).eq("id", editandoEnqueteId).select().single();
         if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
-        if (error && /interna|nome_item/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
+        if (error && /interna|nome_item|logo_url/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
         if (error && /column|schema cache/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-resultado-admin.sql no SQL Editor do Supabase.");
         if (error) throw error;
         setEnquetesAdmin((lista) => (lista ?? []).map((x) => (x.id === data.id ? data : x)));
@@ -5092,7 +5106,7 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
       }
       let { data, error } = await supabase.from("enquetes").insert({ ...registro, ativa: true }).select().single();
       if (error && /inicia_em/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-largada.sql no SQL Editor do Supabase.");
-      if (error && /interna|nome_item/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
+      if (error && /interna|nome_item|logo_url/i.test(error.message || "")) throw new Error("Falta rodar o arquivo supabase-votacao-interna.sql no SQL Editor do Supabase.");
       if (error && /column|schema cache/i.test(error.message || "")) {
         throw new Error("Falta rodar no Supabase (SQL Editor) os arquivos supabase-votacao-publica.sql e supabase-votacao-resultado-admin.sql.");
       }
@@ -8531,6 +8545,23 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
                   <label className="font-body text-xs ml-6" style={{ color: "#425A70" }}>Como chamar cada participante (palavra feminina, ex.: sala, repartição, secretaria)
                     <input value={novaEnquete.nome_item} onChange={(e) => setNovaEnquete((v) => ({ ...v, nome_item: e.target.value }))} placeholder="sala" className="w-full mt-1 font-body text-sm border rounded-lg px-3 py-2 outline-none max-w-xs block" style={{ borderColor: C.line }} />
                   </label>
+                )}
+                {novaEnquete.interna && (
+                  <div className="ml-6 flex items-center gap-3">
+                    <div className="w-16 h-16 rounded-lg flex items-center justify-center overflow-hidden" style={{ background: "#0B1E4A" }}>
+                      {novaEnquete.logo_url ? <img src={novaEnquete.logo_url} alt="" className="w-full h-full object-contain" /> : <span className="text-2xl">🎄</span>}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="font-body text-xs" style={{ color: "#425A70" }}>Logo da votação (aparece na inscrição, na votação e na placa)</span>
+                      <div className="flex gap-2">
+                        <label className="font-body text-xs font-bold px-3 py-1.5 rounded-lg border cursor-pointer" style={{ borderColor: C.line, color: C.blue }}>
+                          {enviandoFotoOpcao === "logo" ? "Enviando..." : novaEnquete.logo_url ? "Trocar logo" : "Enviar logo"}
+                          <input type="file" accept="image/*" className="hidden" onChange={enviarLogoEnquete} />
+                        </label>
+                        {novaEnquete.logo_url && <button type="button" onClick={() => setNovaEnquete((v) => ({ ...v, logo_url: "" }))} className="font-body text-[11px]" style={{ color: "#B4462F" }}>remover</button>}
+                      </div>
+                    </div>
+                  </div>
                 )}
                 <p className="font-body text-[11px]" style={{ color: "#8896A6" }}>Sempre: sem cadastro e 1 voto por aparelho.</p>
               </div>
@@ -16041,7 +16072,7 @@ function PaginaVotacao() {
       )}
     <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
       {interna
-        ? <CabecalhoNatal titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
+        ? <CabecalhoNatal logo={interna.logo_url || null} titulo={tituloCurto(interna.pergunta)} subtitulo={`Vote na ${interna.nome_item || "decoração"} mais bonita!`} texto={interna.descricao || "Escolha a decoração de Natal mais bonita e confirme. Sem cadastro, 1 voto por aparelho."} semEnfeite semSelos />
         : <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />}
       <div className="h-8" />
       {aberta && !interna && (
