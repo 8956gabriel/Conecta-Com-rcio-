@@ -7,6 +7,7 @@
 import React, { useState } from "react";
 import { Pencil, Trash2, RotateCcw, Camera, X } from "lucide-react";
 import { supabase, supabaseConfigurado } from "./supabaseClient";
+import { imagemCompativel } from "./shared/imagemCompativel";
 
 const CAMPOS = ["texto", "titulo", "legenda", "promocao", "foto_url", "video_url"];
 
@@ -60,9 +61,10 @@ export default function VotacaoOpcoesAdmin({ eq, onAtualizar, notificar = () => 
   const muda = (k, v) => setEditando((e) => ({ ...e, dados: { ...e.dados, [k]: v } }));
 
   const enviarMidia = async (ev, campo) => {
-    const arquivo = ev.target.files?.[0];
+    const original = ev.target.files?.[0];
     ev.target.value = "";
-    if (!arquivo) return;
+    if (!original) return;
+    const arquivo = campo === "foto_url" ? await imagemCompativel(original) : original;
     if (campo === "video_url" && arquivo.size > 50 * 1024 * 1024) { notificar("Vídeo muito grande (máx. 50 MB).", "erro"); return; }
     if (demo) { muda(campo, URL.createObjectURL(arquivo)); return; }
     setEnviando(campo);

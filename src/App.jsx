@@ -37,6 +37,7 @@ import { registrar as registrarVisita, instalarRastreioCliques, ignorarRastreio,
 import CentralAvisos, { useAvisosCentral } from "./central/Avisos.jsx";
 import { PortalAcesso } from "./SalaGestao.jsx";
 import VotacaoOpcoesAdmin from "./VotacaoOpcoesAdmin.jsx";
+import { imagemCompativel } from "./shared/imagemCompativel";
 import { PaginaInscricaoIluminado, AdminInscricoesIluminado, FundoNatal, CabecalhoNatal, NAVY, NAVY2, OURO, CREME } from "./ComercioIluminado.jsx";
 const NATAL = { navy: NAVY, navy2: NAVY2, ouro: OURO, ouroForte: "#C99A3D", creme: CREME };
 
@@ -4910,10 +4911,11 @@ export function AdminPanel({ papel = "admin", perfil = null, onSair }) {
   const mudarOpcao = (i, campo, valor) => setNovaEnquete((v) => ({ ...v, opcoes: v.opcoes.map((o, j) => (j === i ? { ...o, [campo]: valor } : o)) }));
   const [editandoEnqueteId, setEditandoEnqueteId] = useState(null);
   const [darLargadaId, setDarLargadaId] = useState(null);
-  const enviarFotoOpcao = (i, e, tipo = "foto") => {
-    const arquivo = e.target.files?.[0];
+  const enviarFotoOpcao = async (i, e, tipo = "foto") => {
+    const original = e.target.files?.[0];
     e.target.value = "";
-    if (!arquivo) return;
+    if (!original) return;
+    const arquivo = tipo === "foto" ? await imagemCompativel(original) : original;
     const campo = tipo === "video" ? "video_url" : "foto_url";
     if (tipo === "video" && arquivo.size > 50 * 1024 * 1024) { notificar("Vídeo muito grande (máx. 50 MB). Grave mais curto ou em qualidade menor.", "erro"); return; }
     if (!supabaseConfigurado) { mudarOpcao(i, campo, URL.createObjectURL(arquivo)); return; }
@@ -15491,6 +15493,141 @@ function pegarLocalizacao() {
 }
 
 // -----------------------------------------------------------------------------
+// Votação: fotos inteiras (sem cortar), galeria com todas as fotos, vídeo e a
+// história completa. Fotos de cada comércio: o.fotos (todas) ou o.foto_url.
+// -----------------------------------------------------------------------------
+const fotosDaOpcao = (o) => {
+  const lista = Array.isArray(o?.fotos) && o.fotos.length ? o.fotos : o?.foto_url ? [o.foto_url] : [];
+  return lista.filter((u) => typeof u === "string" && u && !/\.(heic|heif)(\?|$)/i.test(u));
+};
+
+function FotoInteira({ src, alt = "", className = "", fundoDesfocado = true }) {
+  const [erro, setErro] = useState(false);
+  if (!src || erro) {
+    return <div className={`flex items-center justify-center font-body text-xs ${className}`} style={{ background: "#EEF2F6", color: "#8896A6" }}>📷 foto indisponível</div>;
+  }
+  return (
+    <div className={`relative overflow-hidden ${className}`} style={{ background: "#0B1E4A" }}>
+      {fundoDesfocado && <img src={src} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover scale-110 opacity-60" style={{ filter: "blur(18px)" }} />}
+      <img src={src} alt={alt} loading="lazy" onError={() => setErro(true)} className="relative w-full h-full object-contain" />
+    </div>
+  );
+}
+
+function VideoSeguro({ src, poster, className = "", onClick }) {
+  const [erro, setErro] = useState(false);
+  if (erro) {
+    return (
+      <div className={`flex flex-col items-center justify-center gap-1 text-center px-3 font-body text-xs ${className}`} style={{ background: "#0B1E4A", color: "#FBF3E0" }} onClick={onClick}>
+        🎬 Este aparelho não consegue tocar o vídeo aqui.
+        <a href={src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-bold underline" style={{ color: "#E3C27A" }}>Abrir o vídeo</a>
+      </div>
+    );
+  }
+  return <video src={src} poster={poster || undefined} controls playsInline preload="metadata" onError={() => setErro(true)} onClick={(e) => { e.stopPropagation(); }} className={`bg-black object-contain ${className}`} />;
+}
+
+// Mídia no cartão da votação: foto inteira (sem cortar) ou vídeo; tocar abre a galeria
+function MidiaOpcaoVotacao({ o, rico, onAbrir }) {
+  const fotos = fotosDaOpcao(o);
+  return (
+    <div className={`${rico ? "aspect-video" : "aspect-[4/3]"} w-full relative`} style={{ background: "#EAF3FA" }}>
+      {o.video_url ? (
+        <VideoSeguro src={o.video_url} poster={fotos[0]} className="w-full h-full" />
+      ) : fotos.length ? (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onAbrir(); }} className="block w-full h-full" aria-label="Ver fotos">
+          <FotoInteira src={fotos[0]} alt={o.titulo || o.texto} className="w-full h-full" />
+        </button>
+      ) : <FotoInteira src={null} className="w-full h-full" />}
+      {o.video_url && <span className="absolute top-2 left-2 font-body text-[10px] font-bold px-2 py-0.5 rounded-full text-white pointer-events-none" style={{ background: "rgba(0,0,0,.55)" }}>🎬 Vídeo</span>}
+      {fotos.length > 1 && (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onAbrir(); }} className="absolute bottom-2 right-2 font-body text-[11px] font-bold px-2.5 py-1 rounded-full text-white" style={{ background: "rgba(0,0,0,.6)" }}>
+          📷 {fotos.length} fotos
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Tela cheia: todas as fotos, vídeo, história completa e promoção
+function VerOpcaoCompleta({ o, onFechar, podeEscolher, selecionada, meu, onEscolher }) {
+  const fotos = fotosDaOpcao(o);
+  const midias = [...(o.video_url ? [{ tipo: "video", src: o.video_url }] : []), ...fotos.map((src) => ({ tipo: "foto", src }))];
+  const [atual, setAtual] = useState(0);
+  const toque = useRef(null);
+  const ir = (d) => setAtual((a) => (midias.length ? (a + d + midias.length) % midias.length : 0));
+
+  useEffect(() => {
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const tecla = (e) => { if (e.key === "Escape") onFechar(); if (e.key === "ArrowRight") ir(1); if (e.key === "ArrowLeft") ir(-1); };
+    window.addEventListener("keydown", tecla);
+    return () => { document.body.style.overflow = antes; window.removeEventListener("keydown", tecla); };
+  }, [midias.length]);
+
+  const m = midias[atual];
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex flex-col" style={{ background: "#050C20" }} role="dialog" aria-modal="true">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 shrink-0">
+        <p className="font-display font-bold text-sm truncate" style={{ color: "#FBF3E0" }}>{o.titulo || o.texto}</p>
+        <button type="button" onClick={onFechar} className="font-body text-sm font-bold px-3 py-1.5 rounded-full" style={{ background: "rgba(255,255,255,.12)", color: "#fff" }}>✕ Fechar</button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {m && (
+          <div className="relative w-full" style={{ height: "min(62vh, 640px)" }}
+            onTouchStart={(e) => { toque.current = e.touches[0].clientX; }}
+            onTouchEnd={(e) => { if (toque.current == null) return; const dx = e.changedTouches[0].clientX - toque.current; if (Math.abs(dx) > 45) ir(dx < 0 ? 1 : -1); toque.current = null; }}>
+            {m.tipo === "video"
+              ? <VideoSeguro key={m.src} src={m.src} poster={fotos[0]} className="w-full h-full" />
+              : <img key={m.src} src={m.src} alt="" className="w-full h-full object-contain" />}
+            {midias.length > 1 && (
+              <>
+                <button type="button" onClick={() => ir(-1)} aria-label="Anterior" className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full text-xl font-bold" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}>‹</button>
+                <button type="button" onClick={() => ir(1)} aria-label="Próxima" className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full text-xl font-bold" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}>›</button>
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 font-body text-[11px] font-bold px-2.5 py-0.5 rounded-full" style={{ background: "rgba(0,0,0,.6)", color: "#fff" }}>{atual + 1} / {midias.length}</span>
+              </>
+            )}
+          </div>
+        )}
+        {midias.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto px-4 py-3">
+            {midias.map((x, i) => (
+              <button key={x.src} type="button" onClick={() => setAtual(i)} className="shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 flex items-center justify-center font-body text-[10px] font-bold"
+                style={{ borderColor: i === atual ? "#E3C27A" : "transparent", background: "#13306E", color: "#FBF3E0", opacity: i === atual ? 1 : 0.7 }}>
+                {x.tipo === "video" ? "🎬 vídeo" : <img src={x.src} alt="" className="w-full h-full object-cover" />}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="max-w-2xl mx-auto px-4 pb-28 pt-2">
+          {o.titulo && <h3 className="font-display text-xl font-extrabold" style={{ color: "#FBF3E0" }}>{o.titulo}</h3>}
+          <p className="font-body text-sm font-bold mt-0.5" style={{ color: "#E3C27A" }}>{o.texto}</p>
+          {o.legenda && <p className="font-body text-[15px] leading-relaxed whitespace-pre-line mt-3" style={{ color: "rgba(251,243,224,.92)" }}>{o.legenda}</p>}
+          {o.promocao && (
+            <div className="mt-4 rounded-xl px-3 py-2.5 flex gap-2 items-start" style={{ background: "linear-gradient(135deg,#FFF4E0,#FDE7E4)", border: "1px dashed #E8A23D" }}>
+              <span className="text-base leading-none">🎁</span>
+              <div>
+                <p className="font-body text-[10px] font-extrabold uppercase tracking-wide" style={{ color: "#B4462F" }}>Promoção de Natal</p>
+                <p className="font-body text-sm font-semibold" style={{ color: "#5A3A12" }}>{o.promocao}</p>
+              </div>
+            </div>
+          )}
+          {meu && <p className="font-body text-sm font-bold mt-4" style={{ color: "#E3C27A" }}>⭐ Seu voto</p>}
+        </div>
+      </div>
+      {podeEscolher && (
+        <div className="shrink-0 px-4 py-3" style={{ background: "rgba(5,12,32,.98)", borderTop: "1px solid rgba(227,194,122,.3)" }}>
+          <button type="button" onClick={onEscolher} className="w-full max-w-2xl mx-auto block font-body text-sm font-extrabold rounded-xl py-3" style={{ background: "linear-gradient(135deg, #E3C27A, #F5DFA6)", color: "#0B1E4A" }}>
+            {selecionada ? "✓ Escolhido — voltar e confirmar o voto" : "Escolher este comércio"}
+          </button>
+        </div>
+      )}
+    </div>,
+    document.body
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Largada da votação (campo enquetes.inicia_em — ver supabase-votacao-largada.sql)
 //   null → já aberta · data → abre nessa hora · ano 2100+ → aguardando o admin
 // -----------------------------------------------------------------------------
@@ -15528,6 +15665,9 @@ function PaginaVotacao() {
   const [erros, setErros] = useState({});
   const [aberta, setAberta] = useState(null); // id da votação aberta (quando há mais de uma)
   const [historiaAberta, setHistoriaAberta] = useState({});
+  const [detalhe, setDetalhe] = useState(null); // { eqId, idx } — tela "ver tudo"
+  const detalheRef = useRef(null);
+  detalheRef.current = detalhe;
   const dispositivo = useMemo(() => idDoAparelho(), []);
 
   useEffect(() => {
@@ -15559,7 +15699,7 @@ function PaginaVotacao() {
       });
     }
     // Resultado "ao vivo": atualiza a cada 20 segundos
-    const t = setInterval(carregar, 20000);
+    const t = setInterval(() => { if (!detalheRef.current) carregar(); }, 20000);
     return () => clearInterval(t);
   }, []);
 
@@ -15684,15 +15824,7 @@ function PaginaVotacao() {
                   className="text-left rounded-2xl border-2 overflow-hidden transition-all relative flex flex-col"
                   style={{ borderColor: selecionada || meu ? NATAL.ouroForte : C.line, background: selecionada ? "#FFF9EC" : "#fff", cursor: travada ? "default" : "pointer", boxShadow: selecionada ? "0 10px 28px rgba(201,154,61,.35)" : "none", transform: selecionada ? "translateY(-2px)" : "none" }}>
                   {(temFoto || temVideo) && (
-                    <div className={`${rico ? "aspect-video" : "aspect-[4/3]"} w-full relative`} style={{ background: C.blueTint }}>
-                      {o.video_url ? (
-                        <video src={o.video_url} poster={o.foto_url || undefined} controls playsInline preload="metadata"
-                          onClick={(e) => e.stopPropagation()} className="w-full h-full object-cover bg-black" />
-                      ) : o.foto_url ? (
-                        <img src={o.foto_url} alt={o.titulo || o.texto} loading="lazy" className="w-full h-full object-cover" />
-                      ) : null}
-                      {o.video_url && <span className="absolute top-2 left-2 font-body text-[10px] font-bold px-2 py-0.5 rounded-full text-white pointer-events-none" style={{ background: "rgba(0,0,0,.55)" }}>🎬 Vídeo</span>}
-                    </div>
+                    <MidiaOpcaoVotacao o={o} rico={rico} onAbrir={() => setDetalhe({ eqId: eq.id, idx: i })} />
                   )}
                   <div className="p-3 flex flex-col flex-1">
                     <div className="flex items-start gap-2">
@@ -15728,6 +15860,12 @@ function PaginaVotacao() {
                           <p className="font-body text-xs font-semibold" style={{ color: "#5A3A12" }}>{o.promocao}</p>
                         </div>
                       </div>
+                    )}
+                    {(fotosDaOpcao(o).length > 1 || o.video_url || legendaLonga) && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setDetalhe({ eqId: eq.id, idx: i }); }}
+                        className="mt-2.5 self-start font-body text-xs font-bold px-3 py-1.5 rounded-full border" style={{ borderColor: NATAL.ouroForte, color: NATAL.navy, background: "#FFF9EC" }}>
+                        🔍 Ver {[fotosDaOpcao(o).length > 1 && `${fotosDaOpcao(o).length} fotos`, o.video_url && "vídeo", o.legenda && "história completa"].filter(Boolean).join(", ")}
+                      </button>
                     )}
                     {meu && <p className="font-body text-[10px] font-bold mt-2" style={{ color: NATAL.ouroForte }}>⭐ Seu voto</p>}
                     {verNumeros && (
@@ -15772,8 +15910,19 @@ function PaginaVotacao() {
     );
   };
 
+  const eqDetalhe = detalhe && (lista || []).find((x) => x.id === detalhe.eqId);
+  const opDetalhe = eqDetalhe?.opcoes?.[detalhe.idx];
+  const podeEscolherDetalhe = eqDetalhe && !encerrada(eqDetalhe) && !largadaPendente(eqDetalhe) && meusVotos[eqDetalhe.id] === undefined;
+
   return (
     <FundoNatal>
+      {opDetalhe && (
+        <VerOpcaoCompleta o={opDetalhe} onFechar={() => setDetalhe(null)}
+          meu={meusVotos[eqDetalhe.id] === detalhe.idx}
+          selecionada={escolha[eqDetalhe.id] === detalhe.idx}
+          podeEscolher={podeEscolherDetalhe}
+          onEscolher={() => { setEscolha((v) => ({ ...v, [eqDetalhe.id]: detalhe.idx })); setDetalhe(null); }} />
+      )}
     <div className="max-w-3xl mx-auto px-4 md:px-6 pt-10 pb-16">
       <CabecalhoNatal subtitulo="Vote na vitrine mais bonita de Ivatuba!" texto="Escolha o comércio com a decoração de Natal mais criativa e confirme. Sem cadastro, 1 voto por aparelho." />
       <div className="h-8" />
