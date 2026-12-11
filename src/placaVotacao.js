@@ -28,7 +28,7 @@ export async function imprimirPlacas(eq, itens) {
           <li>Confirme o seu voto — sem cadastro, 1 voto por celular</li>
         </ol>
         ${eq.encerra_em ? `<p class="prazo">Votação até ${new Date(eq.encerra_em).toLocaleDateString("pt-BR")}</p>` : ""}
-        <div class="logos"><img src="${origem}/iluminado-logo-conecta.png" alt="Conecta Comércio" class="lc" /><span></span>${eq.interna ? `<img src="${origem}/iluminado-logo-prefeitura.png" alt="Prefeitura de Ivatuba" class="lpf" />` : `<img src="${origem}/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Prefeitura de Ivatuba" class="lp" />`}</div>
+        <div class="logos"><img src="${origem}/iluminado-logo-conecta.png" alt="Conecta Comércio" class="lc" /><span></span>${eq.interna ? `<img src="${origem}/iluminado-logo-prefeitura.png" alt="Prefeitura de Ivatuba" class="lpf" /><span></span><img src="${origem}/iluminado-logo-esportes.png" alt="Secretaria de Esportes de Ivatuba" class="lesp" />` : `<img src="${origem}/iluminado-logo-parceiros.png" alt="Sala do Empreendedor · Prefeitura de Ivatuba" class="lp" />`}</div>
         <p class="rodape">Conecta Comércio · ${esc(origem.replace(/^https?:\/\//, ""))}<br/>Desenvolvedor: Gabriel Oliveira</p>
       </section>`;
   }));
@@ -53,7 +53,7 @@ export async function imprimirPlacas(eq, itens) {
   .prazo { margin: 3mm 0 5mm; font-weight: 800; color: #E3C27A; font-size: 13pt; }
   .logos { margin-top: auto; background: #fff; border-radius: 4mm; padding: 3mm 5mm; display: flex; align-items: center; justify-content: center; gap: 5mm; box-shadow: 0 0 0 1mm #E3C27A; }
   .logos span { width: .3mm; align-self: stretch; background: #D7DEE6; }
-  .logos .lc { height: 17mm; } .logos .lp { height: 11mm; } .logos .lpf { height: 14mm; }
+  .logos .lc { height: 17mm; } .logos .lp { height: 11mm; } .logos .lpf { height: 13mm; } .logos .lesp { height: 18mm; }
   .rodape { margin-top: 3mm; font-size: 9pt; color: rgba(251,243,224,.65); }
   .barra { position: sticky; top: 0; background: #0B1E4A; color: #fff; padding: 10px; text-align: center; font-size: 14px; }
   .barra button { font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 8px; border: 0; background: #E3C27A; color: #0B1E4A; cursor: pointer; }
